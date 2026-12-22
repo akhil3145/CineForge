@@ -41,16 +41,16 @@ Real frames from films rendered with CineForge. Every scene is a React component
 
 <table>
   <tr>
-    <td width="25%"><img src="docs/images/scenes/liftoff.jpg" alt="Footage scene: Apollo 11 launch with a place label and a caption"><br><b><code>footage</code></b><br><sub>Clips and pictures with camera moves and labels</sub></td>
-    <td width="25%"><img src="docs/images/scenes/stat.jpg" alt="Stat scene: How far is the Moon? 384,400 km"><br><b><code>stat</code></b><br><sub>A number that counts up to its value</sub></td>
-    <td width="25%"><img src="docs/images/scenes/chart.jpg" alt="Chart scene: Statue of Liberty and Saturn V rocket heights as bars"><br><b><code>chart</code></b><br><sub>Animated bars, 2 to 5 of them</sub></td>
-    <td width="25%"><img src="docs/images/scenes/timeline.jpg" alt="Timeline scene: July 16 liftoff, July 20 landing, July 24 splashdown"><br><b><code>timeline</code></b><br><sub>Dated events drawn along a line</sub></td>
+    <td width="25%" valign="top"><img width="100%" src="docs/images/scenes/liftoff.jpg" alt="Footage scene: Apollo 11 launch with a place label and a caption"><br><b><code>footage</code></b><br><sub>Clips and pictures with camera moves and labels</sub></td>
+    <td width="25%" valign="top"><img width="100%" src="docs/images/scenes/stat.jpg" alt="Stat scene: How far is the Moon? 384,400 km"><br><b><code>stat</code></b><br><sub>A number that counts up to its value</sub></td>
+    <td width="25%" valign="top"><img width="100%" src="docs/images/scenes/chart.jpg" alt="Chart scene: Statue of Liberty and Saturn V rocket heights as bars"><br><b><code>chart</code></b><br><sub>Animated bars, 2 to 5 of them</sub></td>
+    <td width="25%" valign="top"><img width="100%" src="docs/images/scenes/timeline.jpg" alt="Timeline scene: July 16 liftoff, July 20 landing, July 24 splashdown"><br><b><code>timeline</code></b><br><sub>Dated events drawn along a line</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/images/scenes/map.jpg" alt="Map scene: a route from Cape Kennedy to the Pacific splashdown"><br><b><code>map</code></b><br><sub>Points and routes that arrive on a spoken word</sub></td>
-    <td><img src="docs/images/scenes/quote.jpg" alt="Quote scene: That's one small step for man, one giant leap for mankind"><br><b><code>quote</code></b><br><sub>Lights up word by word when narrated</sub></td>
-    <td><img src="docs/images/scenes/parallax.jpg" alt="Parallax scene: a drawn landscape at sunset"><br><b><code>parallax</code></b><br><sub>A drawn landscape whose light moves</sub></td>
-    <td><img src="docs/images/scenes/sunpath.jpg" alt="Sunpath scene: sunlight's path through the atmosphere at noon and at sunset"><br><b><code>sunpath</code></b><br><sub>Sunlight's path at noon and at sunset</sub></td>
+    <td valign="top"><img width="100%" src="docs/images/scenes/map.jpg" alt="Map scene: a route from Cape Kennedy to the Pacific splashdown"><br><b><code>map</code></b><br><sub>Points and routes that arrive on a spoken word</sub></td>
+    <td valign="top"><img width="100%" src="docs/images/scenes/quote.jpg" alt="Quote scene: That's one small step for man, one giant leap for mankind"><br><b><code>quote</code></b><br><sub>Lights up word by word when narrated</sub></td>
+    <td valign="top"><img width="100%" src="docs/images/scenes/parallax.jpg" alt="Parallax scene: a drawn landscape at sunset"><br><b><code>parallax</code></b><br><sub>A drawn landscape whose light moves</sub></td>
+    <td valign="top"><img width="100%" src="docs/images/scenes/sunpath.jpg" alt="Sunpath scene: sunlight's path through the atmosphere at noon and at sunset"><br><b><code>sunpath</code></b><br><sub>Sunlight's path at noon and at sunset</sub></td>
   </tr>
 </table>
 
