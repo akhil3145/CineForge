@@ -2,6 +2,7 @@ import { loadFont } from "@remotion/fonts";
 import fontUrl from "@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-opsz-normal.woff2";
 import interUrl from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2";
 import { Video } from "@remotion/media";
+import { headlineLines } from "./sky";
 import { CAPTION_CHARS, plain, type Word } from "./storyboard";
 import { AbsoluteFill, Easing, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 
@@ -35,6 +36,13 @@ export const useLayout = () => {
     // Captions sit just below the safe area. In 9:16 that is still above the app's own buttons.
     caption: portrait ? { size: 66, bottom: 440, maxChars: CAPTION_CHARS["9x16"] } : { size: 54, bottom: 62, maxChars: CAPTION_CHARS["16x9"] },
   };
+};
+
+/** The space a drawing may use: the safe area, minus the headline above it when there is one. */
+export const useDrawingArea = (headline?: string) => {
+  const { width, height, safe, headline: size } = useLayout();
+  const top = headline ? safe.top + headlineLines(headline, size, width - safe.x * 2) * size * 1.05 + 40 : safe.top;
+  return { x: safe.x, y: top, w: width - safe.x * 2, h: height - safe.bottom - top };
 };
 
 /** Progress through the scene, 0 to 1. Linear by default so camera moves never stall. */

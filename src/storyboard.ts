@@ -96,7 +96,7 @@ const Scene = z.discriminatedUnion("type", [
     unit: z.string().max(4).default("×"),
     bars: z
       .array(
-        z.strictObject({ label: z.string(), value: z.number().positive(), colour }),
+        z.strictObject({ label: z.string(), value: z.number().positive(), colour, at: spokenWord }),
       )
       .min(2)
       .max(5),
@@ -123,6 +123,10 @@ const Scene = z.discriminatedUnion("type", [
     after: z.string().max(8).default(""), // such as % or " km"
     note: z.string().min(1).max(70),
     asset: fileName.optional(),
+    // A journey drawn to scale above the number, such as Earth to the Moon: distance centre to centre, diameters, travel time.
+    trip: z
+      .strictObject({ from: z.string().min(1).max(12), to: z.string().min(1).max(12), km: z.number().positive(), sizes: z.tuple([z.number().positive(), z.number().positive()]), minutes: z.number().positive() })
+      .optional(),
   }),
   // When the narration is the quote itself, its words light up as they are spoken and replace the captions.
   z.strictObject({
@@ -159,6 +163,40 @@ const Scene = z.discriminatedUnion("type", [
     url: z.string().min(1).max(50).optional(),
     note: z.string().min(1).max(110).optional(), // fine print
   }),
+  // A solar system as a diagram. "still": planets round a Sun that stays put. "wave": Earth's orbit, tilted to
+  // the galaxy's disc, stretched into a long wave once the Sun moves on.
+  z.strictObject({
+    ...base,
+    type: z.literal("orbit"),
+    headline: base.headline.optional(),
+    view: z.enum(["still", "wave"]),
+    note: z.string().min(1).max(32).optional(), // still: beside the Sun. wave: on the tilt angle
+    at: spokenWord, // still: when the note appears. wave: when the Sun sets off
+    tilt: z.number().min(0).max(90).default(60), // wave: degrees between the orbit and the galaxy's disc
+    ratio: z.number().min(1).max(100).default(26.5), // wave: how far the Sun moves in one orbit, in orbit widths
+    year: z.string().min(1).max(24).optional(), // wave: under the first full orbit
+    stretch: z.number().min(1).max(20).default(1), // wave: the height is exaggerated this much once `then` is said
+    stretchNote: z.string().min(1).max(20).optional(), // wave: says so
+    then: spokenWord,
+  }),
+  // The Milky Way. "here" and "lap" draw on a top-down picture: where the Sun is, its orbit, one lap round.
+  // "edge" draws the disc side-on, with the Sun's slow wave through it. Positions are pixels of the picture.
+  z.strictObject({
+    ...base,
+    type: z.literal("galaxy"),
+    headline: base.headline.optional(),
+    view: z.enum(["here", "lap", "edge"]),
+    asset: fileName.optional(),
+    size: z.tuple([z.number().positive(), z.number().positive()]).optional(), // the picture's width and height
+    centre: range.optional(),
+    sun: range.optional(),
+    marker: z.string().min(1).max(20).optional(), // here: beside the Sun, such as "You are here"
+    label: z.string().min(1).max(46).optional(), // here: the distance. lap: after the count. edge: the Sun's height
+    count: z.number().positive().optional(), // lap: counts up to this as the Sun goes round
+    note: z.string().min(1).max(30).optional(), // small print, such as "height not to scale"
+    at: spokenWord, // here: the marker lands. lap: the lap begins. edge: the wave draws on
+    then: spokenWord, // here: the orbit draws on. edge: the Sun arrives
+  }),
   // Stock clips today, AI-generated clips later: both arrive as an asset file.
   z.strictObject({
     ...base,
@@ -182,7 +220,7 @@ const Asset = z.strictObject({
 
 /** Every picture or clip a scene shows. */
 export const sceneAssets = (s: z.infer<typeof Scene>): string[] =>
-  s.type === "footage" || s.type === "screen" ? [s.asset] : s.type === "brand" ? (s.logo ? [s.logo] : []) : s.type === "compare" ? [s.first.asset, s.second.asset] : (s.type === "stat" || s.type === "quote") && s.asset ? [s.asset] : [];
+  s.type === "footage" || s.type === "screen" ? [s.asset] : s.type === "brand" ? (s.logo ? [s.logo] : []) : s.type === "compare" ? [s.first.asset, s.second.asset] : (s.type === "stat" || s.type === "quote" || s.type === "galaxy") && s.asset ? [s.asset] : [];
 
 /** True when a quote scene speaks its own quote, so the picture already shows every word. */
 export const speaksQuote = (s: z.infer<typeof Scene>) => s.type === "quote" && !!s.narration && spokenWords(s.quote).map(plain).join(" ") === spokenWords(s.narration).map(plain).join(" ");
@@ -199,6 +237,8 @@ export const Storyboard = z
     title: z.string(),
     theme: Theme.optional(),
     music: fileName,
+    // A running total in the corner, such as how far the viewer has travelled since the film began.
+    counter: z.strictObject({ speed: z.number().positive(), unit: z.string().min(1).max(4), label: z.string().min(1).max(44) }).optional(),
     // American voices start with "a" and British with "b".
     voice: z
       .strictObject({ name: z.string().regex(/^[ab][fm]_[a-z]+$/), speed: z.number().min(0.7).max(1.3), pacing: z.enum(["natural", "even"]).default("natural") })
@@ -222,8 +262,9 @@ export const Storyboard = z
       s.effects?.forEach(({ sound }, e) => {
         if (sound.includes(".") && !listed.has(sound)) fail(["scenes", i, "effects", e], `no licence record for ${sound}`);
       });
-      const cues = [...(s.effects ?? []).map((e) => e.at), ...(s.type === "map" ? s.points : s.type === "timeline" ? s.events : s.type === "compare" ? [s] : []).map((p) => p.at)];
+      const cues = [...(s.effects ?? []).map((e) => e.at), ...(s.type === "map" ? s.points : s.type === "timeline" ? s.events : s.type === "chart" ? s.bars : s.type === "compare" ? [s] : s.type === "orbit" || s.type === "galaxy" ? [s, { at: s.then }] : []).map((p) => p.at)];
       for (const at of cues) if (typeof at === "string" && !spokenWords(s.narration ?? "").some((w) => plain(w) === plain(at))) fail(["scenes", i], `"${at}" is not a word in the narration`);
+      if (s.type === "galaxy" && s.view !== "edge" && !(s.asset && s.size && s.centre && s.sun)) fail(["scenes", i], "a top-down galaxy needs a picture, its size, its centre and the Sun");
       // Each scene must keep some time to itself between its two transitions.
       const overlap = (s.transition?.frames ?? 0) + (scenes[i + 1]?.transition?.frames ?? 0);
       if (overlap >= s.durationInFrames) fail(["scenes", i], "transitions are longer than the scene");
@@ -249,7 +290,7 @@ export const totalFrames = (scenes: Scene[]) => timeline(scenes)[scenes.length -
 export type CaptionPage = { words: Word[]; startMs: number; endMs: number };
 
 /** Splits a scene's words into one-line captions. A sentence never shares a line with the next one. */
-export const captionPages = (words: Word[], maxChars: number): CaptionPage[] => {
+export const captionPages = (words: Word[], maxChars: number, sceneMs = Infinity): CaptionPage[] => {
   const sentences: Word[][] = [[]];
   for (const w of words) {
     sentences.at(-1)!.push(w);
@@ -270,7 +311,7 @@ export const captionPages = (words: Word[], maxChars: number): CaptionPage[] => 
   return lines.map((line, i) => {
     const next = lines[i + 1]?.[0].startMs;
     const end = line.at(-1)!.endMs;
-    // Hold through short gaps so the captions do not flicker.
-    return { words: line, startMs: line[0].startMs, endMs: next !== undefined && next - end < 600 ? next : end + 250 };
+    // Hold through short gaps so the captions do not flicker, but never past the end of the scene.
+    return { words: line, startMs: line[0].startMs, endMs: next !== undefined && next - end < 600 ? next : Math.max(end, Math.min(end + 250, sceneMs)) };
   });
 };

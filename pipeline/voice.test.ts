@@ -59,6 +59,10 @@ test("caption lines fit, stay balanced and never join two sentences", () => {
   const lines = (max: number) => captionPages(words, max).map((p) => p.words.map((w) => w.text).join(" "));
   assert.deepEqual(lines(46), ["Noon light takes a short path.", "Sunset light crosses far more air."]);
   assert.deepEqual(lines(22), ["Noon light takes", "a short path.", "Sunset light crosses", "far more air."]);
+  // The last line is held a little after its word, but not past the end of the scene.
+  const end = words.at(-1)!.endMs;
+  assert.equal(captionPages(words, 46).at(-1)!.endMs, end + 250);
+  assert.equal(captionPages(words, 46, end + 100).at(-1)!.endMs, end + 100);
 });
 
 test("missing, wrong and extra narration are caught; small differences are not", () => {

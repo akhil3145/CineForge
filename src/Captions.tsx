@@ -3,12 +3,12 @@ import { AMBER, CREAM, FONT, INK, tint, useLayout } from "./kit";
 import { captionPages, type Word } from "./storyboard";
 
 /** One caption line at a time, with the spoken word highlighted. */
-export const Captions: React.FC<{ words: Word[] }> = ({ words }) => {
+export const Captions: React.FC<{ words: Word[]; sceneMs: number }> = ({ words, sceneMs }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const { caption } = useLayout();
   const ms = (frame / fps) * 1000;
-  const page = captionPages(words, caption.maxChars).find((p) => ms >= p.startMs && ms < p.endMs);
+  const page = captionPages(words, caption.maxChars, sceneMs).find((p) => ms >= p.startMs && ms < p.endMs);
   if (!page) return null;
   return (
     <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: caption.bottom }}>

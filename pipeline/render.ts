@@ -41,7 +41,8 @@ export const segments = (board: Storyboard, salt: string, assetHash: Record<stri
     from: start,
     to: spans[i + 1]?.start ?? end,
     // The theme colours every scene; a screen after a screen stays in its window instead of arriving.
-    key: sha(JSON.stringify([salt, board.theme, print(i), board.scenes[i - 1]?.type, scene.transition ? print(i - 1) : null, (spans[i + 1]?.start ?? end) - start])),
+    // The counter shows time since the film began, so with it every scene depends on where it starts.
+    key: sha(JSON.stringify([salt, board.theme, print(i), board.scenes[i - 1]?.type, scene.transition ? print(i - 1) : null, (spans[i + 1]?.start ?? end) - start, board.counter ? [board.counter, start] : null])),
   }));
 };
 
@@ -97,7 +98,8 @@ export const renderFilm = async (o: { board: Storyboard; format: Format; assets:
   }
 
   const list = path.join(CACHE, `${format}-${process.pid}.txt`);
-  await writeFile(list, parts.map((s) => `file '${s.key}.ts'`).join("\n"));
+  // Exact lengths: left to measure, FFmpeg can come out a frame short on a busy segment (a starfield), shifting the next one.
+  await writeFile(list, parts.map((s) => `file '${s.key}.ts'\nduration ${((s.to - s.from) / FPS).toFixed(6)}`).join("\n"));
   const joined = path.join(out, `.${format}.joining.mp4`);
   await run("ffmpeg", [
     "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", list, "-i", path.join(assets, "_master.wav"),

@@ -28,7 +28,9 @@ heard = [[] for _ in clips]
 def listen(group):
     """Transcribes (index, seconds from the start) pairs as one recording."""
     silence = np.zeros(int(GAP * RATE), dtype=np.float32)
-    audio = np.concatenate([part for i, _ in group for part in (clips[i], silence)])
+    # No silence after the last clip: at the end of a recording Whisper tends to "hear" phrases such as
+    # "Thanks for watching!" that nobody said.
+    audio = np.concatenate([part for i, _ in group for part in (clips[i], silence)][:-1])
     segments, _ = model.transcribe(
         audio, language="en", word_timestamps=True, condition_on_previous_text=False
     )

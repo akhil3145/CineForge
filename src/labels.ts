@@ -25,3 +25,6 @@ export const placeLabels = (points: Box[], area: Box, gap = 32) => {
   place([], 0);
   return best.boxes;
 };
+
+/** Whole numbers stay whole; a small value keeps its first digit, so 0.004 never shows as 0.0. */
+export const decimals = (value: number) => (value % 1 ? Math.max(1, Math.ceil(-Math.log10(value))) : 0);

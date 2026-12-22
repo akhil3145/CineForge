@@ -70,7 +70,7 @@ export const checkCaptions = (board: Storyboard): Check => {
     if (words.map((w) => w.text).join(" ") !== spokenWords(s.narration).join(" ")) found.push("text differs from the script");
     if (words.some((w, i) => w.endMs < w.startMs || w.startMs < (words[i - 1]?.endMs ?? 0))) found.push("words overlap or run backwards");
     for (const chars of Object.values(CAPTION_CHARS))
-      for (const p of captionPages(words, chars)) {
+      for (const p of captionPages(words, chars, limit)) {
         const text = p.words.map((w) => w.text).join(" ");
         if (text.length > chars) found.push(`"${text}" is too wide`);
         if (p.endMs - p.startMs < 250) found.push(`"${text}" flashes past`);

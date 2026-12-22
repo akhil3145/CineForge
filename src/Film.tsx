@@ -5,10 +5,13 @@ import { slide } from "@remotion/transitions/slide";
 import { wipe } from "@remotion/transitions/wipe";
 import { AbsoluteFill, getRemotionEnvironment, Sequence, staticFile } from "remotion";
 import { Captions } from "./Captions";
+import { Counter } from "./Counter";
 import { Chart } from "./scenes/Chart";
 import { Brand } from "./scenes/Brand";
 import { Compare } from "./scenes/Compare";
 import { Footage } from "./scenes/Footage";
+import { Galaxy } from "./scenes/Galaxy";
+import { Orbit } from "./scenes/Orbit";
 import { Parallax } from "./scenes/Parallax";
 import { Quote } from "./scenes/Quote";
 import { Screen } from "./scenes/Screen";
@@ -16,7 +19,7 @@ import { Stat } from "./scenes/Stat";
 import { SunPath } from "./scenes/SunPath";
 import { Timeline } from "./scenes/Timeline";
 import { WorldMap } from "./scenes/WorldMap";
-import { hidesCaptions, THEME, timeline, type Scene, type Storyboard } from "./storyboard";
+import { FPS, hidesCaptions, THEME, timeline, totalFrames, type Scene, type Storyboard } from "./storyboard";
 
 const SceneView: React.FC<{ scene: Scene; prev?: Scene["type"] }> = ({ scene, prev }) => {
   switch (scene.type) {
@@ -42,6 +45,10 @@ const SceneView: React.FC<{ scene: Scene; prev?: Scene["type"] }> = ({ scene, pr
       return <Screen scene={scene} continues={prev === "screen"} />;
     case "brand":
       return <Brand scene={scene} />;
+    case "orbit":
+      return <Orbit scene={scene} />;
+    case "galaxy":
+      return <Galaxy scene={scene} />;
   }
 };
 
@@ -54,7 +61,7 @@ const presentations = {
 const variables = ({ background, glow, text, accent, second, font }: NonNullable<Storyboard["theme"]>) =>
   ({ "--ink": background, "--glow": glow, "--cream": text, "--amber": accent, "--ember": second, "--font": `"${font}", sans-serif`, "--digit": font === "Inter" ? 0.6 : 0.52 }) as React.CSSProperties;
 
-export const Film: React.FC<Storyboard> = ({ scenes, theme = THEME }) => (
+export const Film: React.FC<Storyboard> = ({ scenes, theme = THEME, counter }) => (
   <AbsoluteFill style={{ background: "#000", ...variables(theme) }}>
     <TransitionSeries>
       {scenes.flatMap((scene, i) => [
@@ -73,11 +80,12 @@ export const Film: React.FC<Storyboard> = ({ scenes, theme = THEME }) => (
         </TransitionSeries.Sequence>,
       ])}
     </TransitionSeries>
+    {counter ? <Counter counter={counter} firstEnd={timeline(scenes)[0].end} total={totalFrames(scenes)} /> : null}
     {/* Above the transitions, so captions never slide or fade with the picture. */}
     {timeline(scenes).map(({ scene, start }) =>
       scene.words && !hidesCaptions(scene) ? (
         <Sequence key={scene.id} from={start} durationInFrames={scene.durationInFrames} name={`${scene.id} captions`}>
-          <Captions words={scene.words} />
+          <Captions words={scene.words} sceneMs={(scene.durationInFrames / FPS) * 1000} />
         </Sequence>
       ) : null,
     )}

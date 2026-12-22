@@ -1,7 +1,8 @@
 import "./paths.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { placeLabels } from "../src/labels.ts";
+import { decimals, placeLabels } from "../src/labels.ts";
+import { arc, docked, earth, fitGalaxy, tripScale } from "../src/sky.ts";
 import { hidesCaptions, speaksQuote, Storyboard } from "../src/storyboard.ts";
 import { segments } from "./render.ts";
 
@@ -53,6 +54,14 @@ test("a word that starts something must be in the narration", () => {
   assert.match(says([one("map", { ...spoken, points: [{ label: "Oslo", lat: 59.9, lon: 10.7, at: "Oslo" }] })]), /not a word in the narration/);
   assert.match(says([one("timeline", { events: [{ date: "1", label: "x", at: "then" }, { date: "2", label: "y" }] })]), /not a word in the narration/);
   assert.match(says([one("compare", { ...spoken, at: "Paris" })]), /not a word in the narration/);
+  const bars = (at: string) => [{ label: "x", value: 1, colour: "#ffffff", at }, { label: "y", value: 2, colour: "#ffffff" }];
+  assert.equal(says([{ ...base, type: "chart", note: "n", bars: bars("rome"), ...spoken }]), "accepted");
+  assert.match(says([{ ...base, type: "chart", note: "n", bars: bars("Oslo"), ...spoken }]), /not a word in the narration/);
+});
+
+test("a chart keeps the first digit of a small value", () => {
+  assert.deepEqual([100, 12.5, 1.5, 0.05, 0.0043].map(decimals), [0, 1, 1, 2, 3]);
+  assert.equal((0.0043).toFixed(decimals(0.0043)), "0.004");
 });
 
 test("different clips may follow each other, the same scene type may not", () => {
@@ -83,4 +92,49 @@ test("map labels never cover each other, a point or the edge", () => {
       spots.forEach(([x, y], d) => assert.ok(d === i || !hit(l, { x: x - 16, y: y - 16, w: 32, h: 32 }), `label ${i} covers point ${d}`));
     });
   }
+});
+
+test("with the distance counter on, a scene renders again when it moves in time", () => {
+  const second = (counter: object | undefined, first: number) => segments(Storyboard.parse({ ...film([one("stat", { durationInFrames: first }), { ...one("footage"), id: "b" }]), counter }), "s")[1].key;
+  assert.equal(second(undefined, 90), second(undefined, 100));
+  const counter = { speed: 250, unit: "km", label: "since you pressed play" };
+  assert.notEqual(second(counter, 90), second(counter, 100));
+  // Large through the first scene, in the corner after it, large again for the last 1.5 s.
+  assert.deepEqual([0, 108, 114, 120, 500, 955, 970, 1000].map((f) => docked(f, 120, 1000)), [0, 0, 0.5, 1, 1, 1, 0, 0]);
+});
+
+test("the orbit and galaxy scenes check their words and their picture", () => {
+  const spoken = { narration: "From Rome", words };
+  assert.equal(says([one("stat", { ...spoken, id: "x" }), { ...base, type: "orbit", view: "wave", ...spoken, at: "from", then: "rome" }]), "accepted");
+  assert.match(says([{ ...base, type: "orbit", view: "still", ...spoken, at: "Oslo" }]), /not a word in the narration/);
+  const top = { ...base, type: "galaxy", view: "here", asset: "pic.jpg", size: [2400, 3000], centre: [1199, 1319], sun: [1195, 1809] };
+  assert.equal(says([top]), "accepted");
+  assert.match(says([{ ...top, sun: undefined }]), /needs a picture, its size, its centre and the Sun/);
+  assert.equal(says([{ ...base, type: "galaxy", view: "edge" }]), "accepted");
+  assert.match(says([top], ["a.wav"]), /no licence record for pic.jpg/);
+});
+
+test("Earth's path only goes backwards when the Sun is slow", () => {
+  const forward = (ratio: number) => Array.from({ length: 400 }, (_, i) => earth(i / 200, ratio, 60).x).every((x, i, all) => !i || x > all[i - 1]);
+  assert.equal(forward(26.5), true); // 53 AU a year against an orbit 2 AU across
+  assert.equal(forward(0.5), false);
+});
+
+test("the galaxy picture keeps the Sun and the centre in the safe area, and laps go clockwise", () => {
+  for (const [width, height, top, bottom] of [[1080, 1920, 210, 590], [1920, 1080, 104, 180]]) {
+    const fit = fitGalaxy([2400, 3000], [1199, 1319], [1195, 1809], { width, height }, { top, bottom });
+    for (const [x, y] of [[1199, 1319], [1195, 1809]]) {
+      const [sx, sy] = [fit.x + x * fit.k, fit.y + y * fit.k];
+      assert.ok(sx > 0 && sx < width && sy > top && sy < height - bottom, `${width}x${height}: ${sx}, ${sy}`);
+    }
+  }
+  // A quarter turn from the bottom of a circle, clockwise on screen, ends on its left.
+  const [x, y] = arc([0, 0], 10, Math.PI / 2, 0.25).at(-1)!;
+  assert.ok(Math.abs(x + 10) < 1e-9 && Math.abs(y) < 1e-9);
+});
+
+test("the Earth-Moon trip keeps the true distance and sizes", () => {
+  const s = tripScale(948, 62, 384400, [12742, 3474]);
+  assert.ok(Math.abs((948 - 2 * 62) / (2 * s.from) - 384400 / 12742) < 1e-9); // about 30 Earths apart
+  assert.ok(Math.abs(s.to / s.from - 3474 / 12742) < 1e-12);
 });
