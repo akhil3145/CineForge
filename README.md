@@ -18,18 +18,17 @@
 
 <table align="center">
   <tr>
-    <td align="center" width="150"><h3>2</h3><sub>output formats,<br>each laid out natively</sub></td>
-    <td align="center" width="150"><h3>11</h3><sub>scene types,<br>composed in code</sub></td>
-    <td align="center" width="150"><h3>10</h3><sub>built-in sound effects,<br>made on the PC</sub></td>
-    <td align="center" width="150"><h3>5</h3><sub>development phases<br>implemented</sub></td>
-    <td align="center" width="150"><h3>0</h3><sub>paid APIs</sub></td>
+    <td align="center" width="128"><h3>2</h3><sub>output formats</sub></td>
+    <td align="center" width="128"><h3>11</h3><sub>scene types</sub></td>
+    <td align="center" width="128"><h3>10</h3><sub>sound effects</sub></td>
+    <td align="center" width="128"><h3>5</h3><sub>phases built</sub></td>
+    <td align="center" width="128"><h3>0</h3><sub>paid APIs</sub></td>
   </tr>
 </table>
 
 ```text
- storyboard.json ─▶ voice ─▶ captions ─▶ scenes ─▶ sound ─▶ join ─▶ checks ─▶ 16x9.mp4 · 9x16.mp4
-                    Kokoro    Whisper    Remotion   ducking   FFmpeg   loudness,   + report
-                                                    −14 LUFS           black, sync + credits
+storyboard ▸ voice ▸ captions ▸ scenes ▸ mix ▸ checks ▸ mp4
+             Kokoro  Whisper    Remotion  FFmpeg, −14 LUFS
 ```
 
 CineForge turns a written storyboard (scenes, narration, assets and a few settings) into finished 1920×1080 and 1080×1920 videos. It speaks the narration, aligns word-level captions to what was actually spoken, composes every scene in code with [Remotion](https://www.remotion.dev), mixes voice, music and sound effects, encodes with [FFmpeg](https://ffmpeg.org) and then measures the result. A video that fails a check is never saved under its final name.
