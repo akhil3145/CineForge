@@ -1,7 +1,32 @@
 node_modules
 dist
 .DS_Store
-.env
 
-# Ignore the output video from Git but not videos you import into src/.
+# Secrets and machine-specific settings
+.env
+.env.*
+.npmrc
+
+# Rendered output: a link to the data folder, never part of the repository
 out
+
+# Generated media, models and archives belong in the data folder (STUDIO_DATA), not here
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.wav
+*.mp3
+*.zip
+*.ipynb
+*.onnx
+*.safetensors
+*.ckpt
+*.pt
+
+# Python and temporary files
+__pycache__/
+.venv/
+*.log
+*.partial.*
+studio.lock

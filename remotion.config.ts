@@ -5,6 +5,7 @@
  * All configuration options: https://remotion.dev/docs/config
  */
 
+import "./pipeline/paths.ts";
 import { Config } from "@remotion/cli/config";
 
 Config.setRspack(true);
