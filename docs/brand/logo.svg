@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="CineForge logo">
+  <title>CineForge</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2e1552"/>
+      <stop offset="1" stop-color="#12081f"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.62" r="0.55">
+      <stop offset="0" stop-color="#ff5a36" stop-opacity="0.55"/>
+      <stop offset="0.45" stop-color="#6b2c63" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#6b2c63" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="molten" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffd27a"/>
+      <stop offset="0.45" stop-color="#ffb347"/>
+      <stop offset="1" stop-color="#ff5a36"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff1dc" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#fff1dc" stop-opacity="0.06"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Frame -->
+  <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#tile)"/>
+  <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#glow)"/>
+  <rect x="4.75" y="4.75" width="118.5" height="118.5" rx="29.25" fill="none" stroke="url(#edge)" stroke-width="1.5"/>
+
+  <!-- Sprocket holes -->
+  <g fill="#fff1dc" fill-opacity="0.32">
+    <rect x="15" y="28" width="9" height="11" rx="3"/>
+    <rect x="15" y="47" width="9" height="11" rx="3"/>
+    <rect x="15" y="66" width="9" height="11" rx="3"/>
+    <rect x="15" y="85" width="9" height="11" rx="3"/>
+    <rect x="104" y="28" width="9" height="11" rx="3"/>
+    <rect x="104" y="47" width="9" height="11" rx="3"/>
+    <rect x="104" y="66" width="9" height="11" rx="3"/>
+    <rect x="104" y="85" width="9" height="11" rx="3"/>
+  </g>
+
+  <!-- Molten play button -->
+  <path d="M50 42 L50 86 L88 64 Z" fill="url(#molten)" stroke="url(#molten)" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M53 49 L53 61 L64 55 Z" fill="#fff6e6" fill-opacity="0.55" stroke="#fff6e6" stroke-opacity="0.55" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- Forge spark -->
+  <path d="M88 22 Q89.6 31.4 99 33 Q89.6 34.6 88 44 Q86.4 34.6 77 33 Q86.4 31.4 88 22 Z" fill="#fff1dc"/>
+  <circle cx="98" cy="46" r="2.2" fill="#ffb347"/>
+  <circle cx="77" cy="22" r="1.6" fill="#ffb347" fill-opacity="0.8"/>
+</svg>

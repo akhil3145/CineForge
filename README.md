@@ -1,10 +1,63 @@
-# CineForge
+<p align="center">
+  <img src="docs/brand/banner.svg" alt="CineForge: storyboard in, checked films out" width="100%">
+</p>
 
-**A modular, AI-assisted video-production pipeline: from a JSON storyboard to checked, finished MP4s in landscape and portrait.**
+<p align="center">
+  <b>A modular, AI-assisted video-production pipeline.</b><br>
+  Write a storyboard. Get narrated, captioned, sound-designed films in 16:9 and 9:16, measured before they are saved.
+</p>
+
+<p align="center">
+  <a href="#installation-on-windows"><b>Install</b></a> &nbsp;·&nbsp;
+  <a href="#commands"><b>Commands</b></a> &nbsp;·&nbsp;
+  <a href="#scene-gallery"><b>Scenes</b></a> &nbsp;·&nbsp;
+  <a href="#production-workflow"><b>Workflow</b></a> &nbsp;·&nbsp;
+  <a href="#ai-generation-workflow"><b>AI on Colab</b></a> &nbsp;·&nbsp;
+  <a href="#licensing-and-credits"><b>Licensing</b></a>
+</p>
+
+<table align="center">
+  <tr>
+    <td align="center" width="150"><h3>2</h3><sub>output formats,<br>each laid out natively</sub></td>
+    <td align="center" width="150"><h3>11</h3><sub>scene types,<br>composed in code</sub></td>
+    <td align="center" width="150"><h3>10</h3><sub>built-in sound effects,<br>made on the PC</sub></td>
+    <td align="center" width="150"><h3>5</h3><sub>development phases<br>implemented</sub></td>
+    <td align="center" width="150"><h3>0</h3><sub>paid APIs</sub></td>
+  </tr>
+</table>
+
+```text
+ storyboard.json ─▶ voice ─▶ captions ─▶ scenes ─▶ sound ─▶ join ─▶ checks ─▶ 16x9.mp4 · 9x16.mp4
+                    Kokoro    Whisper    Remotion   ducking   FFmpeg   loudness,   + report
+                                                    −14 LUFS           black, sync + credits
+```
 
 CineForge turns a written storyboard (scenes, narration, assets and a few settings) into finished 1920×1080 and 1080×1920 videos. It speaks the narration, aligns word-level captions to what was actually spoken, composes every scene in code with [Remotion](https://www.remotion.dev), mixes voice, music and sound effects, encodes with [FFmpeg](https://ffmpeg.org) and then measures the result. A video that fails a check is never saved under its final name.
 
 It is built for repeatable educational, documentary and explainer videos, and for short product films built from real app recordings. It is **not** a drag-and-drop editor and does not replace one: there is no timeline to drag clips around on. You describe the film in a file, and the pipeline does the same work the same way every time.
+
+## Scene gallery
+
+Real frames from films rendered with CineForge. Every scene is a React component that lays itself out for both formats.
+
+<table>
+  <tr>
+    <td width="25%"><img src="docs/images/scenes/liftoff.jpg" alt="Footage scene: Apollo 11 launch with a place label and a caption"><br><b><code>footage</code></b><br><sub>Clips and pictures with camera moves and labels</sub></td>
+    <td width="25%"><img src="docs/images/scenes/stat.jpg" alt="Stat scene: How far is the Moon? 384,400 km"><br><b><code>stat</code></b><br><sub>A number that counts up to its value</sub></td>
+    <td width="25%"><img src="docs/images/scenes/chart.jpg" alt="Chart scene: Statue of Liberty and Saturn V rocket heights as bars"><br><b><code>chart</code></b><br><sub>Animated bars, 2 to 5 of them</sub></td>
+    <td width="25%"><img src="docs/images/scenes/timeline.jpg" alt="Timeline scene: July 16 liftoff, July 20 landing, July 24 splashdown"><br><b><code>timeline</code></b><br><sub>Dated events drawn along a line</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/scenes/map.jpg" alt="Map scene: a route from Cape Kennedy to the Pacific splashdown"><br><b><code>map</code></b><br><sub>Points and routes that arrive on a spoken word</sub></td>
+    <td><img src="docs/images/scenes/quote.jpg" alt="Quote scene: That's one small step for man, one giant leap for mankind"><br><b><code>quote</code></b><br><sub>Lights up word by word when narrated</sub></td>
+    <td><img src="docs/images/scenes/parallax.jpg" alt="Parallax scene: a drawn landscape at sunset"><br><b><code>parallax</code></b><br><sub>A drawn landscape whose light moves</sub></td>
+    <td><img src="docs/images/scenes/sunpath.jpg" alt="Sunpath scene: sunlight's path through the atmosphere at noon and at sunset"><br><b><code>sunpath</code></b><br><sub>Sunlight's path at noon and at sunset</sub></td>
+  </tr>
+</table>
+
+<sub>Also available: <code>compare</code>, <code>screen</code> and <code>brand</code>. Apollo frames use NASA and Wikimedia Commons public-domain footage; the sunset frames are drawn entirely by CineForge.</sub>
+
+### A whole film at a glance
 
 <p align="center">
   <img src="docs/images/moon-landing-16x9.jpg" alt="One frame from each of the twelve scenes of a narrated Apollo 11 film made with CineForge: footage with place labels and captions, a counting statistic, a bar chart, a timeline, a side-by-side comparison, a quote and a route map" width="900">
@@ -16,6 +69,7 @@ It is built for repeatable educational, documentary and explainer videos, and fo
 
 ## Contents
 
+- [Scene gallery](#scene-gallery)
 - [Why it exists](#why-it-exists)
 - [What CineForge does](#what-cineforge-does)
 - [What it creates, and who it is for](#what-it-creates-and-who-it-is-for)
@@ -537,7 +591,11 @@ npm run studio -- render my-film
 
 `nasa:KSC_69-71212-sRGB` is the NASA launch film used for the liftoff scene of the Apollo example. Ids from `find` start with `nasa:` or `commons:`.
 
-To resume a render that crashed or was stopped, run the same command again.
+> [!TIP]
+> To resume a render that crashed or was stopped, run the same command again. Finished scenes come from the cache.
+
+> [!WARNING]
+> The Render button inside Remotion Studio (`preview`) skips CineForge's checks. Use `npm run studio -- render` for checked output.
 
 ## Testing and validation
 
@@ -596,7 +654,8 @@ The clip replaced a procedural gradient clip in "The blue never reaches you", an
   <sub>The whole film in 16:9 and 9:16. The first three scenes are drawn by CineForge's scene components.</sub>
 </p>
 
-The AI assets were generated in landscape. In the portrait version they are enlarged about 2.5 times to fill the frame, so they are noticeably softer than in landscape. For portrait-first films, request portrait sizes, for example `"size": [768, 1344]`.
+> [!NOTE]
+> The AI assets were generated in landscape. In the portrait version they are enlarged about 2.5 times to fill the frame, so they are noticeably softer than in landscape. For portrait-first films, request portrait sizes, for example `"size": [768, 1344]`.
 
 ### Demo videos
 
@@ -645,7 +704,8 @@ Ideas under consideration (none of these exist yet):
 
 ### CineForge itself
 
-**This repository currently has no declared licence.** Until one is added, the code is published for reading and evaluation, and no permission to reuse, modify or redistribute it is granted by default (`package.json` marks it `UNLICENSED`). The licences below apply to the third-party tools and models CineForge uses, not to CineForge's own code.
+> [!IMPORTANT]
+> **This repository currently has no declared licence.** Until one is added, the code is published for reading and evaluation, and no permission to reuse, modify or redistribute it is granted by default (`package.json` marks it `UNLICENSED`). The licences below apply to the third-party tools and models CineForge uses, not to CineForge's own code.
 
 ### Third-party software and models
 
