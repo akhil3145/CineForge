@@ -37,14 +37,16 @@ export const pace = (board: Storyboard, i: number) => {
   return words >= 12 ? 1.03 : 1; // A long line moves on.
 };
 
-/** Speaks every narrated scene. Lines already spoken with the same words, voice and speed are reused. */
+/** Speaks every narrated scene, or every paragraph of a script. Lines already spoken with the same words, voice and speed are reused. */
 export const speak = async (board: Storyboard): Promise<Line[]> => {
+  const jobs = board.script
+    ? board.script.map((p, i) => ({ id: `paragraph ${i + 1}`, narration: p.text, speed: p.speed }))
+    : board.scenes.flatMap(({ id, narration }, i) => (narration ? [{ id, narration, speed: pace(board, i) }] : []));
   await mkdir(VOICE_CACHE, { recursive: true });
   // The helper's own text is part of the key, so changing it or its engine version speaks everything again.
   const helper = await readFile(path.join(import.meta.dirname, "speak.py"), "utf8");
-  const lines = board.scenes.flatMap(({ id, narration }, i) => {
-    if (!narration) return [];
-    const speed = Number((board.voice.speed * pace(board, i)).toFixed(3));
+  const lines = jobs.map(({ id, narration, speed: own }) => {
+    const speed = Number((board.voice.speed * own).toFixed(3));
     const key = createHash("sha256").update(JSON.stringify([helper, board.voice.name, speed, narration])).digest("hex").slice(0, 20);
     return { id, text: spokenWords(narration).join(" "), narration, speed, file: path.join(VOICE_CACHE, `${key}.wav`) };
   });
@@ -123,6 +125,38 @@ export const fitToSpeech = (board: Storyboard, lines: Pick<Line, "id" | "seconds
   }),
 });
 
+const SMALL = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
+const TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
+/** 250 as it is said: "two hundred and fifty". shortcut: whole numbers below a million; Whisper writes larger ones as "4 million". */
+export const inWords = (n: number): string => {
+  if (n < 20) return SMALL[n];
+  if (n < 100) return TENS[Math.floor(n / 10) - 2] + (n % 10 ? `-${SMALL[n % 10]}` : "");
+  const [size, name] = n < 1000 ? [100, "hundred"] : [1000, "thousand"];
+  const rest = n % size;
+  return `${inWords(Math.floor(n / size))} ${name}${rest ? ` ${rest < 100 ? "and " : ""}${inWords(rest)}` : ""}`;
+};
+
+/** Whisper writes "250" for "two hundred and fifty" and "light years" for "light-years". Puts such words back as the script has them. */
+const likeScript = (script: string[], heard: Heard[]): Heard[] => {
+  const written = ` ${script.map(plain).join(" ")} `;
+  const joined = heard.reduce<Heard[]>((all, w) => {
+    const last = all.at(-1);
+    if (last && script.some((s) => s.includes("-") && plain(s) === plain(last.text + w.text))) all[all.length - 1] = { text: `${last.text}-${w.text}`, start: last.start, end: w.end };
+    else all.push(w);
+    return all;
+  }, []);
+  return joined.flatMap((w) => {
+    const n = Number(w.text.replace(/,(?=\d{3})/g, "").replace(/[.,!?:;]+$/, ""));
+    if (!/^\d/.test(w.text) || !Number.isInteger(n) || n >= 1e6) return [w];
+    const said = [inWords(n), inWords(n).replace(/^one /, "a ")].map((t) => t.split(" ")).find((t) => written.includes(` ${t.map(plain).join(" ")} `));
+    if (!said) return [w];
+    // The words share the time of the number, longer ones taking more of it.
+    const letters = said.join("").length;
+    let at = w.start;
+    return said.map((text) => ({ text, start: at, end: (at += ((w.end - w.start) * text.length) / letters) }));
+  });
+};
+
 /**
  * Gives every script word the time it was heard. The script decides the spelling, Whisper only the times.
  * Also counts the differences: words never heard, words heard as something else, and extra words.
@@ -130,12 +164,12 @@ export const fitToSpeech = (board: Storyboard, lines: Pick<Line, "id" | "seconds
 export const align = (text: string, whisper: Heard[]) => {
   const script = spokenWords(text);
   // Whisper cuts "384,400" and "21.5" in two at the mark, cuts "held-out" in two at the hyphen, and writes "percent" as "%".
-  const heard = whisper.reduce<Heard[]>((all, w) => {
+  const heard = likeScript(script, whisper.reduce<Heard[]>((all, w) => {
     const last = all.at(-1);
     if (last && ((/\d$/.test(last.text) && /^[.,]\d/.test(w.text)) || /^-\w/.test(w.text))) all[all.length - 1] = { text: last.text + w.text, start: last.start, end: w.end };
     else all.push(/^%\W*$/.test(w.text) ? { ...w, text: "percent" } : w);
     return all;
-  }, []);
+  }, []));
   const n = script.length;
   const m = heard.length;
   const same = (i: number, j: number) => plain(script[i]) === plain(heard[j].text);
@@ -190,18 +224,51 @@ export const addCaptions = (board: Storyboard, lines: Line[], heard: Heard[][]):
   }),
 });
 
+const OPENING = 1; // seconds before the first word of a script
+const CLOSING = 2.6; // seconds after its last
+
+/** When each paragraph of a script starts, in seconds. */
+const paragraphs = (board: Storyboard, lines: Pick<Line, "seconds">[]) => {
+  let at = OPENING;
+  return lines.map((l, i) => {
+    const start = at;
+    at += l.seconds + board.script![i].gap;
+    return start;
+  });
+};
+
+/** Cuts a script into its shots: each scene takes its share of the words and begins just before the first of them. */
+export const cutScript = (board: Storyboard, lines: Pick<Line, "text" | "seconds">[], heard: Heard[][]): Storyboard => {
+  const starts = paragraphs(board, lines);
+  const words = lines.flatMap((l, i) => captionWords(align(l.text, heard[i]), l.seconds, 0).map((w) => ({ ...w, startMs: w.startMs + starts[i] * 1000, endMs: w.endMs + starts[i] * 1000 })));
+  let next = 0;
+  const shares = board.scenes.map((s) => words.slice(next, (next += spokenWords(s.narration!).length)));
+  // Never before the last word of the shot before it has been said.
+  const cuts = shares.map((own, i) => (i ? Math.max(Math.ceil((shares[i - 1].at(-1)!.endMs / 1000) * FPS - 2), Math.round((own[0].startMs / 1000 - (board.scenes[i].lead ?? 0.13)) * FPS)) : 0));
+  cuts.push(Math.ceil((words.at(-1)!.endMs / 1000 + CLOSING) * FPS));
+  return {
+    ...board,
+    scenes: board.scenes.map((s, i) => {
+      const from = (cuts[i] / FPS) * 1000;
+      const durationInFrames = cuts[i + 1] - cuts[i] + (s.transition?.frames ?? 0);
+      // A transition begins early, over the end of the shot before, so the words keep their place in the film.
+      const early = ((s.transition?.frames ?? 0) / FPS) * 1000;
+      const limit = (durationInFrames / FPS) * 1000;
+      return { ...s, durationInFrames, words: shares[i].map((w) => ({ text: w.text, startMs: Math.max(0, Math.round(w.startMs - from + early)), endMs: Math.min(limit, Math.round(w.endMs - from + early)) })) };
+    }),
+  };
+};
+
 /** Every line at its exact place on one silent track. */
 export const voiceTrack = async (board: Storyboard, lines: Line[], output: string) => {
   const spans = timeline(board.scenes);
+  const starts = board.script ? paragraphs(board, lines) : spans.flatMap(({ scene, start }, i) => (scene.narration ? [(start + lead(board, i)) / FPS] : []));
   const size = (spans.at(-1)!.end * VOICE_RATE * 2) / FPS;
   const track = Buffer.alloc(WAV_HEADER + size);
   // Same sound format as the lines, so their header is reused with the new length.
   (await readFile(lines[0].file)).copy(track, 0, 0, WAV_HEADER);
   track.writeUInt32LE(WAV_HEADER - 8 + size, 4);
   track.writeUInt32LE(size, 40);
-  for (const [i, { scene, start }] of spans.entries()) {
-    const line = lines.find((l) => l.id === scene.id);
-    if (line) (await readFile(line.file)).copy(track, WAV_HEADER + ((start + lead(board, i)) * VOICE_RATE * 2) / FPS, WAV_HEADER);
-  }
+  for (const [i, line] of lines.entries()) (await readFile(line.file)).copy(track, WAV_HEADER + Math.round(starts[i] * VOICE_RATE) * 2, WAV_HEADER);
   await writeFile(output, track);
 };

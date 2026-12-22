@@ -1,10 +1,12 @@
 import "./paths.ts";
 import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
 import { test } from "node:test";
 import { decimals, placeLabels } from "../src/labels.ts";
-import { arc, docked, earth, fitGalaxy, tripScale } from "../src/sky.ts";
-import { hidesCaptions, speaksQuote, Storyboard } from "../src/storyboard.ts";
-import { segments } from "./render.ts";
+import { arc, clockAngle, dipole, docked, earth, fitGalaxy, sunflower, tripScale } from "../src/sky.ts";
+import { hidesCaptions, speaksQuote, Storyboard, type Scene } from "../src/storyboard.ts";
+import { concerns, segments } from "./render.ts";
 
 const base = { id: "a", purpose: "a purpose for the test", headline: "Test", durationInFrames: 90 };
 const words = [{ text: "From", startMs: 400, endMs: 600 }, { text: "Rome", startMs: 700, endMs: 900 }];
@@ -137,4 +139,44 @@ test("the Earth-Moon trip keeps the true distance and sizes", () => {
   const s = tripScale(948, 62, 384400, [12742, 3474]);
   assert.ok(Math.abs((948 - 2 * 62) / (2 * s.from) - 384400 / 12742) < 1e-9); // about 30 Earths apart
   assert.ok(Math.abs(s.to / s.from - 3474 / 12742) < 1e-12);
+});
+
+test("the journey's drawings keep their proportions", () => {
+  const dots = sunflower(25_000);
+  assert.deepEqual(dots[0], [0, 0]);
+  assert.ok(dots.every(([x, y]) => Math.hypot(x, y) < 1));
+  assert.equal(dots.filter(([x, y]) => Math.hypot(x, y) < 0.5).length, 6250, "evenly spread: a quarter of the disc holds a quarter of the dots");
+  assert.ok(Math.abs((1 - clockAngle(0.3)) * 360 - 0.47) < 0.01, "our species is half a degree of the lap");
+  // Nudged toward the point we fall toward, and not at all at that point.
+  const [dx, dy] = dipole([0, 0], [100, 0], 100, 10);
+  assert.ok(Math.abs(dx - 10) < 1e-9 && dy === 0);
+  assert.deepEqual(dipole([5, 5], [5, 5], 100, 10), [0, 0]);
+});
+
+test("changed code renders again exactly the scenes that use it", async () => {
+  const src = path.resolve(import.meta.dirname, "..", "src");
+  const scene = (type: string, view?: string) => ({ type, view }) as unknown as Scene;
+  // Every scene must depend on its own drawing, or an edit to it would leave old pictures in the film.
+  const film = [...(await readFile(path.join(src, "Film.tsx"), "utf8")).matchAll(/case "(\w+)":\s+return <(\w+)/g)];
+  assert.equal(film.length, 14);
+  for (const [, type, name] of film) assert.ok(concerns(`scenes/${name}.tsx`, scene(type)), type);
+  const views = [...(await readFile(path.join(src, "scenes", "Space.tsx"), "utf8")).matchAll(/(\w+): ([A-Z]\w+)[,\s]/g)].filter(([, view, name]) => view === name.toLowerCase());
+  assert.equal(views.length, 12);
+  for (const [, view, name] of views) assert.ok(concerns(`scenes\\space\\${name}.tsx`, scene("space", view)), view);
+
+  const using = (file: string) => [scene("space", "dots"), scene("space", "shift"), scene("stat"), scene("map")].map((s) => concerns(file, s));
+  assert.deepEqual(using("scenes/space/Dots.tsx"), [true, false, false, false]);
+  assert.deepEqual(using("scenes/space/parts.tsx"), [true, true, false, false]);
+  assert.deepEqual(using("scenes/WorldMap.tsx"), [false, false, false, true]);
+  assert.deepEqual(using("kit.tsx"), [true, true, true, true]);
+  // The rule goes by file name, so a drawing may not borrow from another drawing: shared code belongs in kit, sky or parts.
+  for (const f of (await readdir(path.join(src, "scenes"), { recursive: true })).filter((f) => f.endsWith(".tsx") && f !== "Space.tsx"))
+    for (const [, from] of (await readFile(path.join(src, "scenes", f), "utf8")).matchAll(/from "(\.[^"]+)"/g)) assert.match(from, /^((\.\.\/)+(kit|sky|labels|storyboard)|\.\/(parts|land\.json))$/, `${f} uses ${from}`);
+});
+
+test("a scene that fades in renders again when the code of the one before it changes", () => {
+  const keys = (stat: string, transition?: object) => segments(Storyboard.parse(film([one("stat"), { ...one("footage"), id: "b", transition }])), "s", {}, (s) => (s.type === "stat" ? stat : "same")).map((s) => s.key);
+  const changed = (transition?: object) => keys("old", transition).map((k, i) => k !== keys("new", transition)[i]);
+  assert.deepEqual(changed(), [true, false]);
+  assert.deepEqual(changed({ type: "fade", frames: 10 }), [true, true]);
 });

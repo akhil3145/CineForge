@@ -13,7 +13,7 @@ import { takeLock, tidy } from "./lock.ts";
 import { contactSheet, makeBundle, master, renderFilm } from "./render.ts";
 import { effectsTrack, musicTrack, speechSpans } from "./sound.ts";
 import { addStock, credits, findStock, lookInside, openStock, readRecords, resultSheet } from "./stock.ts";
-import { addCaptions, fitToSpeech, listen, listenToLines, speak, voiceTrack } from "./voice.ts";
+import { addCaptions, cutScript, fitToSpeech, listen, listenToLines, speak, voiceTrack } from "./voice.ts";
 
 const USAGE = `npm run studio -- check|stills|preview|render <project> [--format 16x9|9x16] [--draft]
 npm run studio -- find <project> "<what to look for>" [--images]
@@ -74,10 +74,13 @@ const readBoard = async () => {
 /** Speaks the script, checks it was all said, and returns the board with real lengths and captions. */
 const narrate = async (script: Storyboard) => {
   const lines = await speak(script);
-  const long = lines.filter((l) => l.seconds > 5).map((l) => `${l.id} (${l.seconds.toFixed(1)}s)`);
+  const long = lines.filter((l) => !script.script && l.seconds > 5).map((l) => `${l.id} (${l.seconds.toFixed(1)}s)`);
   if (long.length) throw new Error(`narration over the 5s limit in ${long.join(", ")}. Shorten it, take out a pause, or split the scene in two`);
   const heard = await listenToLines(lines);
-  const board = validate(addCaptions(fitToSpeech(script, lines), lines, heard));
+  const cut = script.script ? cutScript(script, lines, heard) : addCaptions(fitToSpeech(script, lines), lines, heard);
+  const held = cut.scenes.filter((s) => s.durationInFrames > 180 || s.durationInFrames < 30).map((s) => `${s.id} (${(s.durationInFrames / FPS).toFixed(1)}s)`);
+  if (held.length) throw new Error(`shots outside 1 to 6 s: ${held.join(", ")}. Move words between scenes, or change a lead`);
+  const board = validate(cut);
   if (!report([...checkNarration(lines, heard), checkCaptions(board)])) throw new Error("the narration does not match the script");
   const track = path.join(root, "audio", "voice.wav");
   await mkdir(path.dirname(track), { recursive: true });
@@ -121,7 +124,7 @@ const main = async () => {
 
   const found = await checkAssets(script, assets);
   if (!report(found)) throw new Error("fix the assets above, then run again");
-  if (!report([await checkClipping(path.join(assets, script.music))])) throw new Error("the music is clipped; use a clean copy");
+  if (script.music && !report([await checkClipping(path.join(assets, script.music))])) throw new Error("the music is clipped; use a clean copy");
   const { board, track } = script.scenes.some((s) => s.narration) ? await narrate(script) : { board: script, track: undefined };
   const frames = totalFrames(board.scenes);
   console.log(`${board.title}: ${board.scenes.length} scenes, ${(frames / FPS).toFixed(1)}s`);
@@ -131,9 +134,9 @@ const main = async () => {
   const audio = path.join(root, "audio");
   await mkdir(audio, { recursive: true });
   const spans = speechSpans(board);
-  const music = path.join(audio, "music.wav");
-  await musicTrack(path.join(assets, board.music), music, frames / FPS, spans);
-  if (spans.length && !report([await checkDucking(music, spans)])) throw new Error("the music would cover the voice");
+  const music = board.music ? path.join(audio, "music.wav") : undefined;
+  if (music) await musicTrack(path.join(assets, board.music!), music, frames / FPS, spans);
+  if (music && spans.length && !report([await checkDucking(music, spans)])) throw new Error("the music would cover the voice");
   const effects = board.scenes.some((s) => s.effects?.length) ? path.join(audio, "effects.wav") : undefined;
   if (effects && !report([await checkEffects(effects, await effectsTrack(board, assets, effects), frames)])) throw new Error("fix the sound effects above, then run again");
   await master(music, mastered, frames, track, effects);
@@ -152,7 +155,7 @@ const main = async () => {
   console.log(`bundled in ${((performance.now() - begun) / 1000).toFixed(1)}s`);
   const out = path.join(root, "output");
   try {
-    if (command === "stills") await contactSheet(board, serveUrl, out);
+    if (command === "stills") await contactSheet(board, serveUrl, out, values.format ? [values.format as Format] : undefined);
     else await renderAll(board, serveUrl, out);
   } finally {
     // The bundle holds a copy of every asset.

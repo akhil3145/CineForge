@@ -53,3 +53,26 @@ export const tripScale = (width: number, margin: number, km: number, sizes: [num
   const k = (width - 2 * margin) / km;
   return { k, from: (sizes[0] / 2) * k, to: (sizes[1] / 2) * k };
 };
+
+/** n points spread evenly over a disc of radius 1, the first at its centre, like the seeds of a sunflower. */
+export const sunflower = (n: number) =>
+  Array.from({ length: n }, (_, i) => {
+    const [r, a] = [Math.sqrt(i / n), i * Math.PI * (3 - Math.sqrt(5))];
+    return [r * Math.cos(a), r * Math.sin(a)];
+  });
+
+/** How far a steady pull has bent a path off its straight line, 0 to 1, after the share t of the time. */
+export const orbitBend = (t: number) => t * t;
+
+/** Millions of years ago: the first dinosaurs, and the last ones that were not birds. */
+export const DINOSAURS = { first: 230, last: 66 };
+/** Where a moment of the past falls in the lap we are finishing, 0 when it began to 1 now. */
+export const clockAngle = (millionYearsAgo: number) => (230 - millionYearsAgo) / 230;
+
+/** The nudge a far galaxy seems to get: toward the point we fall toward, largest at right angles to it, none at it. */
+export const dipole = (at: [number, number], apex: [number, number], quarter: number, largest: number) => {
+  const [dx, dy] = [apex[0] - at[0], apex[1] - at[1]];
+  const d = Math.hypot(dx, dy);
+  const push = largest * Math.sin((Math.min(d / quarter, 1) * Math.PI) / 2);
+  return d ? [(dx / d) * push, (dy / d) * push] : [0, 0];
+};

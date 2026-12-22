@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { captionPages, FPS, Storyboard, totalFrames, type Word } from "../src/storyboard.ts";
 import { checkCaptions, checkNarration, checkSync } from "./checks.ts";
 import { run } from "./ffmpeg.ts";
-import { addCaptions, align, captionWords, fitToSpeech, snapToSound, voiceTrack, type Heard } from "./voice.ts";
+import { addCaptions, align, captionWords, cutScript, fitToSpeech, inWords, snapToSound, voiceTrack, type Heard } from "./voice.ts";
 
 /** What Whisper would return for a line spoken at a steady 0.3 s a word. */
 const say = (text: string, at = 0): Heard[] => text.split(" ").map((w, i) => ({ text: w, start: at + i * 0.3, end: at + i * 0.3 + 0.25 }));
@@ -31,7 +31,7 @@ test("the voice sets the length of each scene, with room for the transitions", (
 
 test("captions use the script's spelling and Whisper's times", () => {
   const a = align("About thirty-eight times.", [{ text: "about", start: 0, end: 0.3 }, { text: "38", start: 0.4, end: 0.9 }, { text: "times.", start: 1, end: 1.3 }]);
-  assert.deepEqual([a.missing, a.changed, a.extra], [[], ["thirty-eight → 38"], []]);
+  assert.deepEqual([a.missing, a.changed, a.extra], [[], [], []]);
   assert.deepEqual(captionWords(a, 1.4, 0), [
     { text: "About", startMs: 0, endMs: 300 }, { text: "thirty-eight", startMs: 400, endMs: 900 }, { text: "times.", startMs: 1000, endMs: 1300 },
   ]);
@@ -110,4 +110,32 @@ test("each line lands on the exact sample of its scene", async () => {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("a script spoken in one go is cut into shots at its words", async () => {
+  const raw = {
+    title: "t", assets: [], script: [{ text: "One two three | four five.", gap: 1 }, { text: "Six seven." }],
+    scenes: [scene("a", "parallax", "One two three"), scene("b", "chart", "four five.", { lead: 0.5 }), scene("c", "parallax", "Six seven.")],
+  };
+  const film = Storyboard.parse(raw);
+  assert.equal(film.music, undefined, "a film needs no music");
+  const spoken = [{ text: "One two three four five.", seconds: 3 }, { text: "Six seven.", seconds: 1 }];
+  const heard = [[...say("One two three"), ...say("four five.", 2)], say("Six seven.")];
+  const cut = cutScript(film, spoken, heard);
+  // The first word is at 1 s. "four" is said at 3 s and its shot leads by 0.5 s; "Six" is at 1 + 3 + 1 s and leads by 0.13 s.
+  const starts = [0, 75, Math.round((5 - 0.13) * FPS)];
+  assert.deepEqual(cut.scenes.map((_, i) => totalFrames(cut.scenes.slice(0, i + 1)) - cut.scenes[i].durationInFrames), starts);
+  cut.scenes.forEach((s, i) => assert.ok(Math.abs(s.words![0].startMs + (starts[i] / FPS) * 1000 - [1000, 3000, 5000][i]) < 2));
+  assert.equal(Storyboard.safeParse({ ...raw, scenes: raw.scenes.slice(0, 2) }).success, false, "words left out of the picture");
+  assert.equal(Storyboard.safeParse({ ...raw, scenes: [raw.scenes[0], scene("b", "chart", "four six."), raw.scenes[2]] }).success, false, "a changed word");
+});
+
+test("a number Whisper writes in digits is matched with the words in the script", () => {
+  assert.deepEqual([0, 20, 115, 230, 600, 26_000].map(inWords), ["zero", "twenty", "one hundred and fifteen", "two hundred and thirty", "six hundred", "twenty-six thousand"]);
+  const heard = [{ text: "about", start: 0, end: 0.3 }, { text: "115,", start: 0.4, end: 1.4 }, { text: "not", start: 1.5, end: 1.6 }, { text: "26,000", start: 1.7, end: 2.4 }, { text: "light", start: 2.5, end: 2.7 }, { text: "years", start: 2.7, end: 3 }];
+  const a = align("about a hundred and fifteen, not twenty-six thousand light-years", heard);
+  assert.deepEqual([a.missing, a.changed, a.extra], [[], [], []]);
+  assert.ok(a.times[1]!.start === 0.4 && Math.abs(a.times[4]!.end - 1.4) < 1e-9);
+  // A wrong number is still a wrong number.
+  assert.equal(align("about a hundred and fifteen", [{ text: "about", start: 0, end: 1 }, { text: "150", start: 1, end: 2 }]).missing.length, 3);
 });

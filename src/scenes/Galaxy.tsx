@@ -26,6 +26,8 @@ const Marker: React.FC<{ at: number[]; scale?: number }> = ({ at: [x, y], scale 
   </g>
 );
 
+const arrivalAt = (frame: number, from: number) => Easing.out(Easing.cubic)(ramp(frame, from, from + 12));
+
 /** On the picture: where the Sun is and its orbit ("here"), or one lap round with a count ("lap"). */
 const TopDown: React.FC<{ scene: SceneOf<"galaxy"> }> = ({ scene }) => {
   const frame = useCurrentFrame();
@@ -40,10 +42,12 @@ const TopDown: React.FC<{ scene: SceneOf<"galaxy"> }> = ({ scene }) => {
   const here = scene.view === "here";
   const land = cue(scene.words, scene.at, fps, 10);
   // "here" starts close on the Sun and pulls back to the galaxy; "lap" only drifts.
-  const zoom = here ? 1 + 0.12 * (1 - Easing.out(Easing.cubic)(ramp(frame, 0, 30))) : 1.04 - 0.04 * p;
+  const zoom = here ? 1 + 0.12 * (1 - Easing.out(Easing.cubic)(ramp(frame, 0, 30))) + 0.04 * p : 1.04 - 0.04 * p;
   const draw = cue(scene.words, scene.then, fps, land + 15);
   const drawn = here ? ease(ramp(frame, draw, draw + 28)) : 0;
-  const lap = here ? 0 : Easing.inOut(Easing.sin)(ramp(frame, land, Math.min(land + 70, durationInFrames - 8)));
+  const inside = scene.view === "inside";
+  const lit = inside ? ease(ramp(frame, land, land + 30)) : 0;
+  const lap = here || inside ? 0 : Easing.inOut(Easing.sin)(ramp(frame, land, Math.min(land + 70, durationInFrames - 8)));
   const now = here ? sun : arc(c as [number, number], fit.radius, from, lap, 1).at(-1)!;
   const [arrived, settled, measuring, counting] = [useArrival(land, 10), useArrival(land + 10, 8), useArrival(land + 14, 12), useArrival(land, 12)];
   const landed = here ? arrived * 1.15 - settled * 0.15 : 1; // a small overshoot as it lands
@@ -54,6 +58,8 @@ const TopDown: React.FC<{ scene: SceneOf<"galaxy"> }> = ({ scene }) => {
       <AbsoluteFill style={{ scale: zoom, transformOrigin: `${sun[0]}px ${sun[1]}px` }}>
         <Img src={staticFile(scene.asset!)} style={{ position: "absolute", left: fit.x, top: fit.y, width: size[0] * fit.k, height: size[1] * fit.k }} />
         <svg width={width} height={height} style={{ position: "absolute" }}>
+          {inside ? <path d={`M0 0 H${width} V${height} H0 Z ${line(arc(c as [number, number], fit.radius, 0, 1))} Z`} transform-origin="center" fill="#02040a" fillRule="evenodd" opacity={0.8 * lit} /> : null}
+          {inside ? <circle cx={c[0]} cy={c[1]} r={fit.radius} fill={AMBER} opacity={0.13 * lit} /> : null}
           {here ? null : <path d={orbit(1)} fill="none" stroke={AMBER} strokeOpacity={0.35} strokeWidth={3} />}
           {/* A dark edge under the amber keeps the line readable over the bright arms. */}
           {[["#000", 8, 0.45], [AMBER, 4, 1]].map(([stroke, w, o]) => (
@@ -70,7 +76,8 @@ const TopDown: React.FC<{ scene: SceneOf<"galaxy"> }> = ({ scene }) => {
         {here && scene.marker ? <div style={{ position: "absolute", left: sun[0] + 42, top: sun[1] - support * 0.62, fontSize: support * 0.92, fontWeight: 700, textShadow: "0 2px 12px #000, 0 0 4px #000", opacity: Math.min(1, landed), whiteSpace: "nowrap" }}>{scene.marker}</div> : null}
       </AbsoluteFill>
       {scene.label && here ? <Plate text={scene.label} shown={measured} /> : null}
-      {scene.label && !here ? <Plate text={scene.label} shown={counting} big={Math.round((scene.count ?? 0) * lap).toLocaleString("en-US")} /> : null}
+      {scene.label && inside ? <Plate text={scene.label} shown={arrivalAt(frame, draw)} /> : null}
+      {scene.label && !here && !inside ? <Plate text={scene.label} shown={counting} big={Math.round((scene.count ?? 0) * lap).toLocaleString("en-US")} /> : null}
     </AbsoluteFill>
   );
 };

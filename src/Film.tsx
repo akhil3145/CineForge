@@ -16,6 +16,7 @@ import { Parallax } from "./scenes/Parallax";
 import { Quote } from "./scenes/Quote";
 import { Screen } from "./scenes/Screen";
 import { Stat } from "./scenes/Stat";
+import { Space } from "./scenes/Space";
 import { SunPath } from "./scenes/SunPath";
 import { Timeline } from "./scenes/Timeline";
 import { WorldMap } from "./scenes/WorldMap";
@@ -49,6 +50,8 @@ const SceneView: React.FC<{ scene: Scene; prev?: Scene["type"] }> = ({ scene, pr
       return <Orbit scene={scene} />;
     case "galaxy":
       return <Galaxy scene={scene} />;
+    case "space":
+      return <Space scene={scene} />;
   }
 };
 
@@ -80,7 +83,7 @@ export const Film: React.FC<Storyboard> = ({ scenes, theme = THEME, counter }) =
         </TransitionSeries.Sequence>,
       ])}
     </TransitionSeries>
-    {counter ? <Counter counter={counter} firstEnd={timeline(scenes)[0].end} total={totalFrames(scenes)} /> : null}
+    {counter ? <Counter counter={counter} firstEnd={timeline(scenes)[0].end} total={totalFrames(scenes)} shots={counter.during && timeline(scenes).filter((t) => counter.during!.includes(t.scene.id))} /> : null}
     {/* Above the transitions, so captions never slide or fade with the picture. */}
     {timeline(scenes).map(({ scene, start }) =>
       scene.words && !hidesCaptions(scene) ? (

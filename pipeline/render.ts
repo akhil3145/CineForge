@@ -5,7 +5,7 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promise
 import path from "node:path";
 import { bundle } from "@remotion/bundler";
 import { openBrowser, renderMedia, renderStill, selectComposition } from "@remotion/renderer";
-import { FORMATS, FPS, sceneAssets, timeline, totalFrames, type Format, type Storyboard } from "../src/storyboard.ts";
+import { FORMATS, FPS, sceneAssets, timeline, totalFrames, type Format, type Scene, type Storyboard } from "../src/storyboard.ts";
 import { checkVideo, type Check } from "./checks.ts";
 import { run } from "./ffmpeg.ts";
 import { loudness, VOICE } from "./sound.ts";
@@ -17,11 +17,20 @@ const ENCODE = { codec: "h264-ts", crf: 18, x264Preset: "veryfast", colorSpace: 
 
 const sha = (data: string | Buffer) => createHash("sha256").update(data).digest("hex").slice(0, 20);
 
-/** Fingerprint of everything outside the storyboard that can change a pixel. */
-export const sourceHash = async () => {
+/** Whether a source file can change a picture of this scene. A file that belongs to another kind of scene, or another drawing, cannot. */
+export const concerns = (file: string, scene: Scene) => {
+  const [, name, view] = file.replaceAll("\\", "/").match(/^scenes\/(\w+?)(?:\/(\w+))?\.tsx$/) ?? [];
+  if (!name) return true;
+  if ({ WorldMap: "map" }[name] !== scene.type && name.toLowerCase() !== scene.type) return false;
+  return !view || view === "parts" || ("view" in scene && view.toLowerCase() === scene.view);
+};
+
+/** Fingerprints, for any scene, everything outside the storyboard that can change its pixels. */
+export const sources = async () => {
   const files = (await readdir(path.join(REPO, "src"), { recursive: true })).filter((f) => /\.(tsx?|json)$/.test(f)).sort();
-  const parts = await Promise.all([...files.map((f) => path.join("src", f)), "package-lock.json"].map(async (f) => f + sha(await readFile(path.join(REPO, f)))));
-  return sha(parts.join() + JSON.stringify([ENCODE, CHROME]));
+  const parts = await Promise.all(files.map(async (f) => ({ f, hash: f + sha(await readFile(path.join(REPO, "src", f))) })));
+  const rest = sha(await readFile(path.join(REPO, "package-lock.json"))) + JSON.stringify([ENCODE, CHROME]);
+  return (scene: Scene) => sha(parts.filter(({ f }) => concerns(f, scene)).map((p) => p.hash).join() + rest);
 };
 
 export type Segment = { id: string; from: number; to: number; key: string };
@@ -30,11 +39,11 @@ export type Segment = { id: string; from: number; to: number; key: string };
  * One segment per scene. It starts where the scene starts, so it holds the transition from the
  * previous scene. The key covers exactly those scenes: an edit re-renders one or two segments.
  */
-export const segments = (board: Storyboard, salt: string, assetHash: Record<string, string> = {}): Segment[] => {
+export const segments = (board: Storyboard, salt: string, assetHash: Record<string, string> = {}, code: (scene: Scene) => string = () => ""): Segment[] => {
   const spans = timeline(board.scenes);
   const print = (i: number) => {
     const s = { ...board.scenes[i], effects: undefined }; // A new sound needs no new picture.
-    return [s, sceneAssets(s).map((a) => assetHash[a] ?? null)];
+    return [s, sceneAssets(s).map((a) => assetHash[a] ?? null), code(s)];
   };
   return spans.map(({ scene, start, end }, i) => ({
     id: scene.id,
@@ -47,9 +56,9 @@ export const segments = (board: Storyboard, salt: string, assetHash: Record<stri
 };
 
 /** Mixes the finished tracks, brings them to -14 LUFS, and cuts them to exactly the length of the picture. */
-export const master = async (music: string, output: string, frames: number, voice?: string, effects?: string) => {
+export const master = async (music: string | undefined, output: string, frames: number, voice?: string, effects?: string) => {
   const seconds = frames / FPS;
-  const inputs = ["-hide_banner", "-y", "-stream_loop", "-1", "-i", music, ...[voice, effects].flatMap((f) => (f ? ["-i", f] : []))];
+  const inputs = ["-hide_banner", "-y", ...(music ? ["-stream_loop", "-1", "-i", music] : ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]), ...[voice, effects].flatMap((f) => (f ? ["-i", f] : []))];
   const parts = [`[0]atrim=0:${seconds},aformat=channel_layouts=stereo[m]`];
   if (voice) parts.push(`[1]volume=${(VOICE - (await loudness(voice))).toFixed(2)}dB,acompressor=threshold=-20dB:ratio=3:attack=5:release=90,aresample=48000,aformat=channel_layouts=stereo[v]`);
   if (effects) parts.push(`[${voice ? 2 : 1}]anull[e]`);
@@ -77,7 +86,7 @@ export const renderFilm = async (o: { board: Storyboard; format: Format; assets:
   const inputProps = board as unknown as Record<string, unknown>;
   const composition = await selectComposition({ serveUrl, id: `film-${format}`, inputProps, chromiumOptions: CHROME });
   const hashes = Object.fromEntries(await Promise.all(board.assets.map(async (a) => [a.file, sha(await readFile(path.join(assets, a.file)))])));
-  const parts = segments(board, `${await sourceHash()}:${format}:${scale}`, hashes);
+  const parts = segments(board, `${format}:${scale}`, hashes, await sources());
   await mkdir(CACHE, { recursive: true });
   await mkdir(out, { recursive: true });
 
@@ -115,14 +124,14 @@ export const renderFilm = async (o: { board: Storyboard; format: Format; assets:
 };
 
 /** One frame from the middle of every scene, both formats, for approval before rendering. */
-export const contactSheet = async (board: Storyboard, serveUrl: string, out: string) => {
+export const contactSheet = async (board: Storyboard, serveUrl: string, out: string, formats = Object.keys(FORMATS) as Format[]) => {
   const inputProps = board as unknown as Record<string, unknown>;
   const dir = path.join(CACHE, "stills");
   await mkdir(dir, { recursive: true });
   await mkdir(out, { recursive: true });
   const browser = await openBrowser("chrome", { chromiumOptions: CHROME });
   try {
-    for (const format of Object.keys(FORMATS) as Format[]) {
+    for (const format of formats) {
       const composition = await selectComposition({ serveUrl, id: `film-${format}`, inputProps, puppeteerInstance: browser });
       const spans = timeline(board.scenes);
       const columns = format === "9x16" ? 5 : 3;
