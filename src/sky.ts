@@ -76,3 +76,39 @@ export const dipole = (at: [number, number], apex: [number, number], quarter: nu
   const push = largest * Math.sin((Math.min(d / quarter, 1) * Math.PI) / 2);
   return d ? [(dx / d) * push, (dy / d) * push] : [0, 0];
 };
+
+export type Lens = { mass: number; core: number; oval: number };
+/**
+ * Where the images of a point behind a lens appear, first arrival first. The lens is a stretched, softened isothermal
+ * one, the usual first model of a galaxy. `size` is how much brighter an image is than the point itself (no sign);
+ * `late` its arrival time in the lens's own unit: the longer way round plus the delay from the lens's gravity.
+ */
+export const lensImages = ({ mass, core, oval }: Lens, [bx, by]: [number, number]) => {
+  const [ex, ey] = [1 - oval, 1 + oval];
+  const depth = (x: number, y: number) => Math.sqrt(core * core + ex * x * x + ey * y * y);
+  const from = (x: number, y: number) => [x - (mass * ex * x) / depth(x, y) - bx, y - (mass * ey * y) / depth(x, y) - by];
+  const slopes = (x: number, y: number) => {
+    const d3 = depth(x, y) ** 3;
+    return [1 - (mass * ex * (core * core + ey * y * y)) / d3, (mass * ex * ey * x * y) / d3, 1 - (mass * ey * (core * core + ex * x * x)) / d3];
+  };
+  const found: { x: number; y: number; size: number; late: number }[] = [];
+  const reach = 2.2 * mass;
+  for (let i = 0; i <= 60; i++)
+    for (let j = 0; j <= 60; j++) {
+      let [x, y] = [reach * (i / 30 - 1), reach * (j / 30 - 1)];
+      // Newton's method from every point of a grid; most of them walk to the same few answers.
+      for (let n = 0; n < 40; n++) {
+        const [fx, fy] = from(x, y);
+        const [a, b, d] = slopes(x, y);
+        const det = a * d - b * b;
+        if (Math.abs(det) < 1e-9) break;
+        const step = Math.min(1, (0.2 * mass) / Math.hypot((d * fx - b * fy) / det, (a * fy - b * fx) / det));
+        [x, y] = [x - (step * (d * fx - b * fy)) / det, y - (step * (a * fy - b * fx)) / det];
+      }
+      const [fx, fy] = from(x, y);
+      if (!(Math.hypot(fx, fy) < 1e-9) || found.some((o) => Math.hypot(o.x - x, o.y - y) < 1e-4)) continue;
+      const [a, b, d] = slopes(x, y);
+      found.push({ x, y, size: 1 / Math.abs(a * d - b * b), late: ((x - bx) ** 2 + (y - by) ** 2) / 2 - mass * depth(x, y) });
+    }
+  return found.sort((p, q) => p.late - q.late);
+};

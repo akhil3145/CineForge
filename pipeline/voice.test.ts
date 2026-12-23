@@ -61,6 +61,8 @@ test("caption lines fit, stay balanced and never join two sentences", () => {
   assert.deepEqual(lines(22), ["Noon light takes", "a short path.", "Sunset light crosses", "far more air."]);
   // The last line is held a little after its word, but not past the end of the scene.
   const end = words.at(-1)!.endMs;
+  const stray = "jo aapka bank bachate hain,".split(" ").map((text, i) => ({ text, startMs: i * 200, endMs: i * 200 + 180 }));
+  assert.deepEqual(captionPages(stray, 22).map((p) => p.words.length), [3, 2]);
   assert.equal(captionPages(words, 46).at(-1)!.endMs, end + 250);
   assert.equal(captionPages(words, 46, end + 100).at(-1)!.endMs, end + 100);
 });

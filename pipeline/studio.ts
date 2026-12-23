@@ -10,12 +10,14 @@ import { checkAssets, checkCaptions, checkClipping, checkDucking, checkEffects, 
 import { addGenerated, makeJob } from "./ai.ts";
 import { captureShot } from "./capture.ts";
 import { takeLock, tidy } from "./lock.ts";
+import { pack } from "./pack.ts";
 import { contactSheet, makeBundle, master, renderFilm } from "./render.ts";
 import { effectsTrack, musicTrack, speechSpans } from "./sound.ts";
 import { addStock, credits, findStock, lookInside, openStock, readRecords, resultSheet } from "./stock.ts";
-import { addCaptions, cutScript, fitToSpeech, listen, listenToLines, speak, voiceTrack } from "./voice.ts";
+import { addCaptions, cutScript, fitToSpeech, listenToLines, listenToMix, speak, voiceTrack } from "./voice.ts";
 
 const USAGE = `npm run studio -- check|stills|preview|render <project> [--format 16x9|9x16] [--draft]
+npm run studio -- pack <project>                   subtitles, manifests, script, clean voice and cover of a finished film
 npm run studio -- find <project> "<what to look for>" [--images]
 npm run studio -- look <project> <id from find>
 npm run studio -- add <project> <id from find> --as <name> [--from <second>] [--seconds <length>] [--crop]
@@ -29,7 +31,7 @@ const { values, positionals } = parseArgs({
 const [command, project, target] = positionals;
 const [from, seconds] = [Number(values.from), Number(values.seconds)];
 const wrong =
-  !["check", "stills", "preview", "render", "find", "look", "add", "capture", "ai-job", "ai-add"].includes(command) || !/^[\w-]+$/.test(project ?? "") || (values.format && !(values.format in FORMATS)) ||
+  !["check", "stills", "preview", "render", "pack", "find", "look", "add", "capture", "ai-job", "ai-add"].includes(command) || !/^[\w-]+$/.test(project ?? "") || (values.format && !(values.format in FORMATS)) ||
   (["find", "look", "add", "capture", "ai-add"].includes(command) && !target) || (command === "add" && !values.as) || !(from >= 0) || !(seconds >= 1 && seconds <= 60);
 if (wrong) {
   console.error(USAGE);
@@ -73,7 +75,7 @@ const readBoard = async () => {
 
 /** Speaks the script, checks it was all said, and returns the board with real lengths and captions. */
 const narrate = async (script: Storyboard) => {
-  const lines = await speak(script);
+  const lines = await speak(script, path.join(root, "audio"));
   const long = lines.filter((l) => !script.script && l.seconds > 5).map((l) => `${l.id} (${l.seconds.toFixed(1)}s)`);
   if (long.length) throw new Error(`narration over the 5s limit in ${long.join(", ")}. Shorten it, take out a pause, or split the scene in two`);
   const heard = await listenToLines(lines);
@@ -86,7 +88,7 @@ const narrate = async (script: Storyboard) => {
   await mkdir(path.dirname(track), { recursive: true });
   await voiceTrack(board, lines, track);
   if (!report([await checkClipping(track)])) throw new Error("the narration is clipped");
-  return { board, track };
+  return { board, track, lines };
 };
 
 const main = async () => {
@@ -120,16 +122,19 @@ const main = async () => {
     return;
   }
   await linkFolders();
+  if (command === "pack") return console.log((await pack(root)).map((f) => path.join(root, f)).join("\n"));
   const script = await readBoard();
 
   const found = await checkAssets(script, assets);
   if (!report(found)) throw new Error("fix the assets above, then run again");
   if (script.music && !report([await checkClipping(path.join(assets, script.music))])) throw new Error("the music is clipped; use a clean copy");
-  const { board, track } = script.scenes.some((s) => s.narration) ? await narrate(script) : { board: script, track: undefined };
+  const { board, track, lines } = script.scenes.some((s) => s.narration) ? await narrate(script) : { board: script, track: undefined, lines: [] };
   const frames = totalFrames(board.scenes);
   console.log(`${board.title}: ${board.scenes.length} scenes, ${(frames / FPS).toFixed(1)}s`);
   if (!report([await checkFootage(board, assets)])) throw new Error("bring those clips in again with more --seconds");
 
+  await mkdir(path.join(root, "output"), { recursive: true });
+  await writeFile(path.join(root, "output", "board.json"), JSON.stringify(board));
   const mastered = path.join(assets, "_master.wav");
   const audio = path.join(root, "audio");
   await mkdir(audio, { recursive: true });
@@ -140,7 +145,7 @@ const main = async () => {
   const effects = board.scenes.some((s) => s.effects?.length) ? path.join(audio, "effects.wav") : undefined;
   if (effects && !report([await checkEffects(effects, await effectsTrack(board, assets, effects), frames)])) throw new Error("fix the sound effects above, then run again");
   await master(music, mastered, frames, track, effects);
-  if (track && !report([checkSync(board, (await listen([mastered]))[0])])) throw new Error("the captions do not match the finished soundtrack");
+  if (track && !report([checkSync(board, await listenToMix(board, lines, mastered, audio))])) throw new Error("the captions do not match the finished soundtrack");
   if (command === "check") return;
 
   if (command === "preview") {

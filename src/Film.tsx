@@ -8,6 +8,7 @@ import { Captions } from "./Captions";
 import { Counter } from "./Counter";
 import { Chart } from "./scenes/Chart";
 import { Brand } from "./scenes/Brand";
+import { Cosmos } from "./scenes/Cosmos";
 import { Compare } from "./scenes/Compare";
 import { Footage } from "./scenes/Footage";
 import { Galaxy } from "./scenes/Galaxy";
@@ -52,6 +53,8 @@ const SceneView: React.FC<{ scene: Scene; prev?: Scene["type"] }> = ({ scene, pr
       return <Galaxy scene={scene} />;
     case "space":
       return <Space scene={scene} />;
+    case "cosmos":
+      return <Cosmos scene={scene} />;
   }
 };
 

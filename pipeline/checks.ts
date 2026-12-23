@@ -51,11 +51,13 @@ export const checkClipping = async (file: string): Promise<Check> => {
 };
 
 /** Compares what was heard with the script, line by line. */
-export const checkNarration = (lines: Pick<Line, "id" | "text">[], heard: Heard[][]): Check[] =>
-  lines.map(({ id, text }, i) => {
-    const { script, missing, changed, extra } = align(text, heard[i]);
+export const checkNarration = (lines: Pick<Line, "id" | "text" | "say">[], heard: Heard[][]): Check[] =>
+  lines.map(({ id, text, say }, i) => {
+    const { script, missing, changed, extra } = align(say ?? text, heard[i]);
     // Whisper may write a word differently ("38" for "thirty-eight"), but a word it never heard is a fault.
-    const ok = missing.length === 0 && changed.length + extra.length <= Math.max(1, Math.floor(script.length * 0.2));
+    // The small model is weaker in Hindi: it may join or drop a short word there, so all faults count toward one limit.
+    const limit = Math.max(1, Math.floor(script.length * 0.2));
+    const ok = say ? missing.length + changed.length + extra.length <= limit : missing.length === 0 && changed.length + extra.length <= limit;
     const notes = [missing.length && `not heard: ${missing.join(", ")}`, changed.length && `heard differently: ${changed.join(", ")}`, extra.length && `extra: ${extra.join(", ")}`].filter(Boolean);
     return { name: `narration ${id}`, ok, detail: notes.join("; ") || `all ${script.length} words heard` };
   });
@@ -87,11 +89,16 @@ export const checkCaptions = (board: Storyboard): Check => {
  */
 export const checkSync = (board: Storyboard, heard: Heard[]): Check => {
   const words = timeline(board.scenes).flatMap(({ scene, start }) => (scene.words ?? []).map((w) => ({ text: w.text, at: start / FPS + w.startMs / 1000 })));
-  const { times } = align(words.map((w) => w.text).join(" "), heard);
-  const drift = times.flatMap((t, i) => (t ? [Math.abs(t.start - words[i].at)] : [])).sort((a, b) => a - b);
-  const found = drift.length / words.length;
+  const hindi = board.script?.every((p) => p.say);
+  const said = hindi ? board.script!.flatMap((p) => spokenWords(p.say!)) : words.map((w) => w.text);
+  const { times } = align(said.join(" "), heard);
+  // The Hindi listener starts the first word after a pause too early, inside the silence. Those words count as heard, but not for their time.
+  const paused = (i: number) => hindi && (!i || /[,.?!…।]$/.test(words[i - 1].text));
+  const found = times.filter(Boolean).length / words.length;
+  const drift = times.flatMap((t, i) => (t && !paused(i) ? [Math.abs(t.start - words[i].at)] : [])).sort((a, b) => a - b);
   const typical = drift[Math.floor(drift.length * 0.95)] ?? Infinity;
-  return { name: "caption timing", ok: found >= 0.9 && typical <= 0.35, detail: `${Math.round(found * 100)}% of words heard in the mix, 95% of them within ${typical.toFixed(2)}s of their caption` };
+  // In Hindi a few words go unheard by the small model; the ones it does hear still prove where the voice sits.
+  return { name: "caption timing", ok: found >= (hindi ? 0.8 : 0.9) && typical <= 0.35, detail: `${Math.round(found * 100)}% of words heard in the mix, 95% of them within ${typical.toFixed(2)}s of their caption` };
 };
 
 /** Every effect must be heard on the effects track at the moment it was placed. */

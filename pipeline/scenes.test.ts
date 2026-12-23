@@ -158,11 +158,13 @@ test("changed code renders again exactly the scenes that use it", async () => {
   const scene = (type: string, view?: string) => ({ type, view }) as unknown as Scene;
   // Every scene must depend on its own drawing, or an edit to it would leave old pictures in the film.
   const film = [...(await readFile(path.join(src, "Film.tsx"), "utf8")).matchAll(/case "(\w+)":\s+return <(\w+)/g)];
-  assert.equal(film.length, 14);
+  assert.equal(film.length, 15);
   for (const [, type, name] of film) assert.ok(concerns(`scenes/${name}.tsx`, scene(type)), type);
-  const views = [...(await readFile(path.join(src, "scenes", "Space.tsx"), "utf8")).matchAll(/(\w+): ([A-Z]\w+)[,\s]/g)].filter(([, view, name]) => view === name.toLowerCase());
-  assert.equal(views.length, 12);
-  for (const [, view, name] of views) assert.ok(concerns(`scenes\\space\\${name}.tsx`, scene("space", view)), view);
+  for (const [family, count] of [["Space", 12], ["Cosmos", 30]] as const) {
+    const views = [...(await readFile(path.join(src, "scenes", `${family}.tsx`), "utf8")).matchAll(/(\w+): ([A-Z]\w+)[,\s]/g)].filter(([, view, name]) => view === name.toLowerCase());
+    assert.equal(views.length, count);
+    for (const [, view, name] of views) assert.ok(concerns(`scenes\\${family.toLowerCase()}\\${name}.tsx`, scene(family.toLowerCase(), view)), view);
+  }
 
   const using = (file: string) => [scene("space", "dots"), scene("space", "shift"), scene("stat"), scene("map")].map((s) => concerns(file, s));
   assert.deepEqual(using("scenes/space/Dots.tsx"), [true, false, false, false]);
@@ -170,7 +172,7 @@ test("changed code renders again exactly the scenes that use it", async () => {
   assert.deepEqual(using("scenes/WorldMap.tsx"), [false, false, false, true]);
   assert.deepEqual(using("kit.tsx"), [true, true, true, true]);
   // The rule goes by file name, so a drawing may not borrow from another drawing: shared code belongs in kit, sky or parts.
-  for (const f of (await readdir(path.join(src, "scenes"), { recursive: true })).filter((f) => f.endsWith(".tsx") && f !== "Space.tsx"))
+  for (const f of (await readdir(path.join(src, "scenes"), { recursive: true })).filter((f) => f.endsWith(".tsx") && !["Space.tsx", "Cosmos.tsx"].includes(f)))
     for (const [, from] of (await readFile(path.join(src, "scenes", f), "utf8")).matchAll(/from "(\.[^"]+)"/g)) assert.match(from, /^((\.\.\/)+(kit|sky|labels|storyboard)|\.\/(parts|land\.json))$/, `${f} uses ${from}`);
 });
 

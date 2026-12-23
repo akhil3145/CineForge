@@ -1,6 +1,7 @@
 import { loadFont } from "@remotion/fonts";
 import fontUrl from "@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-opsz-normal.woff2";
 import interUrl from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2";
+import hindiUrl from "@fontsource/tiro-devanagari-hindi/files/tiro-devanagari-hindi-devanagari-400-normal.woff2";
 import { Video } from "@remotion/media";
 import { headlineLines } from "./sky";
 import { CAPTION_CHARS, plain, type Word } from "./storyboard";
@@ -8,6 +9,7 @@ import { AbsoluteFill, Easing, Img, interpolate, spring, staticFile, useCurrentF
 
 loadFont({ family: "Bricolage Grotesque", url: fontUrl, weight: "200 800" });
 loadFont({ family: "Inter", url: interUrl, weight: "100 900" });
+loadFont({ family: "Tiro Devanagari Hindi", url: hindiUrl });
 
 // The storyboard's theme sets these on the film, so one project can look different from another.
 export const FONT = "var(--font)";

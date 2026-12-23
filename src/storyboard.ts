@@ -32,7 +32,7 @@ const Effect = z
 export type Effect = z.infer<typeof Effect>;
 
 /** Letters and digits only, for comparing words. */
-export const plain = (word: string) => word.toLowerCase().replace(/[^a-z0-9]/g, "");
+export const plain = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
 
 /**
  * The words of a narration as they are read, without the marks for stress (*word*) and pauses (|).
@@ -214,6 +214,19 @@ const Scene = z.discriminatedUnion("type", [
     at: spokenWord,
     then: spokenWord,
   }),
+  // Science films in space, tall format first: computed stars and lenses, real pictures, and drawings that explain.
+  // A view with several stages carries on from one shot to the next.
+  z.strictObject({
+    ...base,
+    type: z.literal("cosmos"),
+    headline: base.headline.optional(),
+    view: z.enum(["ages", "archive", "bend", "blocks", "calendar", "cover", "delay", "door", "field", "five", "friends", "grow", "inside", "journal", "kal", "lock", "maker", "merge", "night", "outro", "paths", "photo", "primes", "road", "seven", "split", "stairs", "star", "title", "tower"]),
+    stage: z.number().int().min(0).max(6).default(0),
+    asset: fileName.optional(), // photo: the real picture
+    note: z.string().min(1).max(44).optional(),
+    at: spokenWord,
+    then: spokenWord,
+  }),
   // Stock clips today, AI-generated clips later: both arrive as an asset file.
   z.strictObject({
     ...base,
@@ -237,7 +250,7 @@ const Asset = z.strictObject({
 
 /** Every picture or clip a scene shows. */
 export const sceneAssets = (s: z.infer<typeof Scene>): string[] =>
-  s.type === "footage" || s.type === "screen" ? [s.asset] : s.type === "brand" ? (s.logo ? [s.logo] : []) : s.type === "compare" ? [s.first.asset, s.second.asset] : (s.type === "stat" || s.type === "quote" || s.type === "galaxy" || s.type === "space") && s.asset ? [s.asset] : [];
+  s.type === "footage" || s.type === "screen" ? [s.asset] : s.type === "brand" ? (s.logo ? [s.logo] : []) : s.type === "compare" ? [s.first.asset, s.second.asset] : (s.type === "stat" || s.type === "quote" || s.type === "galaxy" || s.type === "space" || s.type === "cosmos") && s.asset ? [s.asset] : [];
 
 /** True when a quote scene speaks its own quote, so the picture already shows every word. */
 export const speaksQuote = (s: z.infer<typeof Scene>) => s.type === "quote" && !!s.narration && spokenWords(s.quote).map(plain).join(" ") === spokenWords(s.narration).map(plain).join(" ");
@@ -256,18 +269,21 @@ export const Storyboard = z
     music: fileName.optional(), // Left out: the voice stands alone.
     // Whole paragraphs, each spoken in one go. The scenes then cut across them like shots: each scene's narration is
     // its own run of the words, and together they must be the script. Marks for stress and pauses belong here.
-    script: z.array(z.strictObject({ text: z.string().min(1), speed: z.number().min(0.7).max(1.3).default(1), gap: z.number().min(0).max(4).default(1) })).min(1).optional(),
+    // `recording`: a finished take of the paragraph in the project's audio folder, used as it is; the voice only finds its word times.
+    // `say` is what a Hindi voice reads: the same words in Devanagari, one for one ("दो-हज़ार-पंद्रह" for "2015"), with the marks.
+    script: z.array(z.strictObject({ text: z.string().min(1), say: z.string().min(1).optional(), speed: z.number().min(0.7).max(1.3).default(1), recording: fileName.optional(), gap: z.number().min(0).max(4).default(1) })).min(1).optional(),
     // A running total in the corner, such as how far the viewer has travelled since the film began.
     // With `during`, it counts from the first of those scenes, and is only shown (large) in them. `closing` joins it at the very end.
     counter: z.strictObject({ speed: z.number().positive(), unit: z.string().min(1).max(4), label: z.string().min(1).max(44), during: z.array(z.string()).min(1).optional(), closing: z.string().max(60).optional() }).optional(),
-    // American voices start with "a" and British with "b".
+    // American voices start with "a", British with "b" and Hindi with "h". A blend gives shares: "hm_omega:0.7+am_fenrir:0.3".
+    // "hi_F1" to "hi_F5" and "hi_M1" to "hi_M5" are Supertonic's voices: Hindi that sounds more like talking.
     voice: z
-      .strictObject({ name: z.string().regex(/^[ab][fm]_[a-z]+$/), speed: z.number().min(0.7).max(1.3), pacing: z.enum(["natural", "even"]).default("natural") })
+      .strictObject({ name: z.string().regex(/^([abh][fm]_[a-z]+(:0?\.\d+)?)(\+[abh][fm]_[a-z]+:0?\.\d+)*$|^hi_[FM][1-5]$/), speed: z.number().min(0.7).max(1.3), pacing: z.enum(["natural", "even"]).default("natural") })
       .default({ name: "af_heart", speed: 1, pacing: "natural" }),
     assets: z.array(Asset),
     scenes: z.array(Scene).min(1),
   })
-  .superRefine(({ scenes, assets, music, script, counter }, ctx) => {
+  .superRefine(({ scenes, assets, music, script, counter, voice }, ctx) => {
     const fail = (path: (string | number)[], message: string) =>
       ctx.addIssue({ code: "custom", path, message });
     const listed = new Set(assets.map((a) => a.file));
@@ -278,8 +294,13 @@ export const Storyboard = z
       const written = script.flatMap((p) => spokenWords(p.text));
       const at = written.findIndex((w, i) => w !== said[i]);
       if (at >= 0 || said.length !== written.length) fail(["script"], `the scenes leave the script at word ${at < 0 ? written.length : at}: "${written.slice(Math.max(0, at), at + 6).join(" ")}"`);
+      for (const [i, { text, say }] of script.entries()) {
+        const [shown, spoken] = [spokenWords(text).length, say && spokenWords(say).length];
+        if (say && spoken !== shown) fail(["script", i, "say"], `${spoken} words to speak for ${shown} on screen: join words with a hyphen where one stands for several`);
+      }
       for (const [i, s] of scenes.entries()) if (!s.narration) fail(["scenes", i], "with a script, every scene needs its share of the words");
     }
+    if (voice.name.startsWith("h") && !script?.every((p) => p.say)) fail(["script"], "a Hindi voice needs a script with `say` in Devanagari for every paragraph");
     if (scenes[0].transition) fail(["scenes", 0], "first scene cannot have a transition");
     scenes.forEach((s, i) => {
       const prev = scenes[i - 1];
@@ -288,14 +309,15 @@ export const Storyboard = z
       // Two different clips, or two different screens, in a row are ordinary editing.
       const clip = (x: typeof s) => (x.type === "footage" || x.type === "screen" ? x.asset : undefined);
       // A drawing that changes its view or moves on a stage is a new shot too.
-      const drawing = (x: typeof s) => (x.type === "space" ? `${x.view}${x.stage}` : x.type === "galaxy" || x.type === "orbit" ? x.view : undefined);
+      const drawing = (x: typeof s) => (x.type === "space" || x.type === "cosmos" ? `${x.view}${x.stage}` : x.type === "galaxy" || x.type === "orbit" ? x.view : undefined);
       if (prev && prev.type === s.type && !(clip(s) && clip(s) !== clip(prev)) && !(drawing(s) && drawing(s) !== drawing(prev))) fail(["scenes", i, "type"], `two ${s.type} scenes in a row`);
       s.effects?.forEach(({ sound }, e) => {
         if (sound.includes(".") && !listed.has(sound)) fail(["scenes", i, "effects", e], `no licence record for ${sound}`);
       });
-      const cues = [...(s.effects ?? []).map((e) => e.at), ...(s.type === "map" ? s.points : s.type === "timeline" ? s.events : s.type === "chart" ? s.bars : s.type === "compare" ? [s] : s.type === "orbit" || s.type === "galaxy" || s.type === "space" ? [s, { at: s.then }] : []).map((p) => p.at)];
+      const cues = [...(s.effects ?? []).map((e) => e.at), ...(s.type === "map" ? s.points : s.type === "timeline" ? s.events : s.type === "chart" ? s.bars : s.type === "compare" ? [s] : s.type === "orbit" || s.type === "galaxy" || s.type === "space" || s.type === "cosmos" ? [s, { at: s.then }] : []).map((p) => p.at)];
       for (const at of cues) if (typeof at === "string" && !spokenWords(s.narration ?? "").some((w) => plain(w) === plain(at))) fail(["scenes", i], `"${at}" is not a word in the narration`);
       if (s.type === "galaxy" && s.view !== "edge" && !(s.asset && s.size && s.centre && s.sun)) fail(["scenes", i], "a top-down galaxy needs a picture, its size, its centre and the Sun");
+      if (s.type === "cosmos" && (s.view === "photo" || s.view === "archive") && !s.asset) fail(["scenes", i], "a real picture needs its asset");
       // Each scene must keep some time to itself between its two transitions.
       const overlap = (s.transition?.frames ?? 0) + (scenes[i + 1]?.transition?.frames ?? 0);
       if (overlap >= s.durationInFrames) fail(["scenes", i], "transitions are longer than the scene");
@@ -337,6 +359,9 @@ export const captionPages = (words: Word[], maxChars: number, sceneMs = Infinity
       if (!line || length(line) >= target || length([...line, w]) > maxChars) out.push([w]);
       else line.push(w);
     }
+    // One short word left over is on screen too briefly to read: it takes the word before it along.
+    const [before, last] = out.slice(-2);
+    if (last?.length === 1 && before.length > 2 && length([before.at(-1)!, ...last]) <= maxChars) last.unshift(before.pop()!);
     return out;
   });
   return lines.map((line, i) => {

@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "arxiv": {
+      "command": "uvx",
+      "args": ["arxiv-mcp-server==0.8.2", "--storage-path", "D:/video-studio-data/research/papers"],
+      "env": { "UV_CACHE_DIR": "D:/video-studio-data/cache/uv" }
+    },
+    "nasa": {
+      "command": "cmd",
+      "args": ["/c", "npx", "-y", "@programcomputer/nasa-mcp-server@1.3.1"],
+      "env": { "NASA_API_KEY": "DEMO_KEY", "npm_config_cache": "D:/video-studio-data/cache/npm" }
+    }
+  }
+}

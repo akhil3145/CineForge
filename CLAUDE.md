@@ -25,6 +25,8 @@ Only source code and `node_modules` live here. Everything generated or downloade
 - `npm run studio -- capture <project> <shot>`: films a web app running on this PC from the steps in the project's `capture.json`, into `assets\<shot>.mp4`
 - `npm run studio -- ai-job <project>`: writes `ai\<project>-ai.ipynb` from the project's `ai.json`, for the user to run on a free Colab T4 (Runtime > Run all). Only requests not yet in `assets` are included
 - `npm run studio -- ai-add <project> <result.zip>`: checks what Colab returned against `ai.json` (frame count, size, black or still) and imports each good item with its record
+- `npm run studio -- pack <project>`: after a render, writes the subtitles (`.srt`), manifests, script, storyboard, clean voice and, from `cover.json`, the cover picture
+- `uv run --script pipeline/score.py <out.wav> <seconds> <second of the reveal> [seed]`: composes original music for a film
 - `npm test`, `npm run lint`
 
 ## How it fits together
@@ -48,15 +50,18 @@ Only source code and `node_modules` live here. Everything generated or downloade
 - `*word*` stresses a word (said about 40% longer). `|` is a pause of 0.35 s, `||` a longer one. Sentence ends, questions and `...` already get their own pause. The marks never reach captions.
 - Pace comes from the context: the opening, closing, quote, number and short lines are slower, long lines a little quicker. A scene's `pace` (slow, normal, quick) overrules it; `"pacing": "even"` in `voice` turns it off.
 - A line ending in a question or `...` gets a longer breath before the next scene; a line ending without a full stop runs straight on.
-- English only for now: Kokoro voices starting with `a` (American) or `b` (British, spoken with British pronunciation).
+- Voices: Kokoro names starting with `a` (American), `b` (British) or `h` (Hindi). Blends work too: `hm_psi:0.7+am_puck:0.3`.
+- Hindi that sounds like talking: `hi_F1` to `hi_F5` and `hi_M1` to `hi_M5` (Supertonic 3, `pipeline/talk.py`). It has no word times and no `*stress*`, so Kokoro says the same words first and the two are lined up. Its model lives in `models\supertonic`, from `Supertone/supertonic-3` on Hugging Face (0.4 GB: `onnx`, `voice_styles`). A finished recording can be used instead: put the WAV (24 kHz, mono, 16 bit) in the project's `audio` folder and name it in the paragraph's `recording`; it is not changed, only its word times are found.
+- Hinglish: a Hindi voice needs a `script` where every paragraph has `text` in Roman letters for the captions and `say` in Devanagari for the voice, one word for one word. A hyphen joins several spoken words into one (`दो-हज़ार-पंद्रह` for `2015`). Word times come from Kokoro itself, not from listening. The listening model still checks what was said, but it is weaker in Hindi, so words are compared by their consonants and one in five may differ.
 - `speak.py` opens the model so it takes one speed per sound, which is how stress works. Kokoro itself has no stress control.
 - After changing dependencies in a `.py` helper, run `uv lock --script` on it. That header must be plain TOML, with no comments added.
-- Models, if they ever need downloading again: Kokoro's two files from the `model-files-v1.0` release of `thewh1teagle/kokoro-onnx` into `models\kokoro`, and `small.en` through `faster_whisper.download_model` into `models\whisper-small.en`.
+- Models, if they ever need downloading again: Kokoro's two files from the `model-files-v1.0` release of `thewh1teagle/kokoro-onnx` into `models\kokoro`, and `small.en` through `faster_whisper.download_model` into `models\whisper-small.en` (English) and `small` into `models\whisper-small` (Hindi).
 
 ## Scenes, sound and stock
 
 - Documentary scenes: `map` (places and a route), `timeline`, `stat` (a counting number), `quote` (lights up word by word when the narration is the quote), `compare` (two pictures side by side or stacked). `footage` takes an optional `label` for a place or date. An `at` word makes a point, event or picture arrive as that word is spoken.
 - Product scenes: `screen` (a recording or screenshot of a real app in a floating window; `focus` is the part that matters, kept in view in 9:16) and `brand` (logo, name, tagline, link and fine print; it shows no captions). Screens in a row share one window and change what is inside it.
+- Science films in space: `cosmos`, with one drawing per `view` in `src/scenes/cosmos`. Some are WebGL shaders (`Shader` in `parts.tsx`), computed for each pixel; a new one that is slow to start gets a `Shader` of its own. How to make a whole film of this kind: the `cosmos-film` skill.
 - A storyboard's `theme` sets the background, glow, text and two accent colours, and the font (Bricolage Grotesque or Inter). Left out, a film keeps the studio's dusk colours. Scenes take colours from `kit.tsx` (`INK`, `CREAM`, `AMBER`, `EMBER`, `GLOW`, `tint()`), never as hex values.
 - `capture.json` maps shot names to `{ url, width, height, scale, steps }`. Steps: `wait` (ms of the clip), `until` (a selector appears), `click` (with `files` to answer the file picker it opens), `hover`, `key`, `scroll`. Targets are CSS selectors or `text=...`. Only pages on this PC. The page plays 4 times slower while it is filmed, for smooth 30 fps, so waits on its server look 4 times shorter. A drawn pointer shows the clicks: headless Chrome has none.
 - Never show made-up UI, results or numbers for a real product. Use its own recordings and screenshots, and give a benchmark figure its source in fine print.
